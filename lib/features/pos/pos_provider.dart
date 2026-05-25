@@ -136,4 +136,42 @@ class PosProvider extends ChangeNotifier {
       return false;
     }
   }
+
+  // 4. Proses Refund (Pembatalan Transaksi Kasir)
+  Future<bool> refundTransaction(TransactionModel transaction) async {
+    try {
+      // A. Tandai transaksi menjadi Refunded di database
+      await _firestore.collection('transactions').doc(transaction.id).update({
+        'isRefunded': true,
+      });
+
+      // B. Kembalikan stok barang ke gudang (HANYA barang non-medis/retail)
+      for (var item in transaction.items) {
+        if (!item.isMedical) {
+          final invRef = _firestore.collection('inventory').doc(item.itemId);
+          await _firestore.runTransaction((tx) async {
+            final snapshot = await tx.get(invRef);
+            if (snapshot.exists) {
+              int currentStock = (snapshot.data()?['stock'] ?? 0).toInt();
+              tx.update(invRef, {'stock': currentStock + item.qty});
+            }
+          });
+        }
+      }
+
+      // C. Buka gembok Rekam Medis (Ubah isPaid menjadi false kembali)
+      if (transaction.relatedMedicalRecordId != null) {
+        await _firestore
+            .collection('medical_records')
+            .doc(transaction.relatedMedicalRecordId)
+            .update({'isPaid': false});
+      }
+
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('Gagal melakukan refund: $e');
+      return false;
+    }
+  }
 }

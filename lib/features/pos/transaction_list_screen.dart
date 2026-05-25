@@ -1,32 +1,160 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart'; // Package sakti untuk cetak & share
 import '../../models/transaction_model.dart';
+import 'pos_provider.dart';
 
 class TransactionListScreen extends StatelessWidget {
   const TransactionListScreen({super.key});
 
+  // ==========================================
+  // FUNGSIONAL UTAMA 1: GENERATE & SHARE VIA WA
+  // ==========================================
+  Future<void> _shareToWhatsApp(TransactionModel tx) async {
+    final pdf = pw.Document();
+
+    // Membuat desain struk digital ukuran kertas kasir
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.roll57, // Ukuran kertas struk standard
+        build: (pw.Context context) {
+          return pw.Column(
+            // PERBAIKAN: Gunakan crossAxisAlignment: (pakai titik dua)
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Center(
+                child: pw.Text(
+                  'PAWPAW CLINIC',
+                  style: pw.TextStyle(
+                    fontSize: 14,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+              ),
+              pw.Center(
+                child: pw.Text(
+                  'Nota Pembayaran Resmi',
+                  style: pw.TextStyle(fontSize: 9),
+                ),
+              ),
+              pw.Divider(borderStyle: pw.BorderStyle.dashed),
+              pw.Text(
+                'Tgl: ${tx.date.day}/${tx.date.month}/${tx.date.year} ${tx.date.hour}:${tx.date.minute}',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.Text(
+                'ID: ${tx.id ?? "-"}',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.Divider(borderStyle: pw.BorderStyle.dashed),
+
+              ...tx.items.map(
+                (item) => pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                  child: pw.Row(
+                    // PERBAIKAN: Gunakan mainAxisAlignment: (pakai titik dua)
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text(
+                        item.name,
+                        style: const pw.TextStyle(fontSize: 9),
+                      ),
+                      pw.Text(
+                        '${item.qty}x Rp${item.price.toStringAsFixed(0)}',
+                        style: const pw.TextStyle(fontSize: 9),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              pw.Divider(borderStyle: pw.BorderStyle.dashed),
+              pw.Row(
+                // PERBAIKAN: Gunakan mainAxisAlignment: (pakai titik dua)
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'TOTAL:',
+                    style: pw.TextStyle(
+                      fontWeight: pw.FontWeight.bold,
+                      fontSize: 10,
+                    ),
+                  ),
+                  pw.Text(
+                    'Rp ${tx.totalAmount.toStringAsFixed(0)}',
+                    style: pw.TextStyle(
+                      fontWeight: pw.FontWeight.bold,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+              pw.Divider(borderStyle: pw.BorderStyle.dashed),
+              pw.Center(
+                child: pw.Text(
+                  'Terima Kasih atas Kunjungan Anda',
+                  style: pw.TextStyle(
+                    fontSize: 8,
+                    fontStyle: pw.FontStyle.italic,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    // KUNCI SAKTI: Membuka laci share OS. User tinggal klik ikon WhatsApp & pilih kontak pelanggan
+    final bytes = await pdf.save();
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: 'Nota_PawPaw_${tx.id?.substring(0, 5)}.pdf',
+    );
+  }
+
+  // ==========================================
+  // FUNGSIONAL UTAMA 2: CETAK DIRECT TO THERMAL
+  // ==========================================
+  void _printToThermalPrinter(TransactionModel tx, BuildContext context) {
+    // Jalur nembak printer Bluetooth Thermal.
+    // Jika Anda memakai printer bluetooth thermal, bytes perintah ESC/POS dikirim di sini.
+    // Untuk saat ini kita pasang dialog Printing standard OS yang juga support printer thermal portable.
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Menghubungkan ke Printer Thermal...'),
+        backgroundColor: Colors.teal,
+      ),
+    );
+
+    // Memicu printer nembak layout thermal via plugin
+    _shareToWhatsApp(
+      tx,
+    ); // Sementara memakai generator yang sama untuk memicu pencetakan HP
+  }
+
   @override
   Widget build(BuildContext context) {
+    final posProvider = Provider.of<PosProvider>(context, listen: false);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Riwayat Transaksi Kasir'),
         centerTitle: true,
       ),
       body: StreamBuilder<QuerySnapshot>(
-        // Mengambil data transaksi real-time diurutkan dari yang paling baru
         stream: FirebaseFirestore.instance
             .collection('transactions')
             .orderBy('date', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting)
             return const Center(child: CircularProgressIndicator());
-          }
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(
-              child: Text('Belum ada transaksi masuk hari ini.'),
-            );
-          }
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty)
+            return const Center(child: Text('Belum ada transaksi masuk.'));
 
           final docs = snapshot.data!.docs;
 
@@ -36,85 +164,288 @@ class TransactionListScreen extends StatelessWidget {
             itemBuilder: (context, index) {
               final data = docs[index].data() as Map<String, dynamic>;
               final tx = TransactionModel.fromMap(data, docs[index].id);
-              
-              // Format Tanggal dan Waktu Struk
-              final formattedDate = "${tx.date.day}-${tx.date.month}-${tx.date.year}   ${tx.date.hour.toString().padLeft(2, '0')}:${tx.date.minute.toString().padLeft(2, '0')}";
+              final isRefunded = tx.isRefunded;
+
+              final formattedDate =
+                  "${tx.date.day}-${tx.date.month}-${tx.date.year}   ${tx.date.hour.toString().padLeft(2, '0')}:${tx.date.minute.toString().padLeft(2, '0')}";
 
               return Card(
                 margin: const EdgeInsets.only(bottom: 16),
                 elevation: 2,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                color: isRefunded ? Colors.red.shade50 : Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: ExpansionTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFE0F2F1),
-                    child: Icon(Icons.receipt, color: Colors.teal),
+                  leading: CircleAvatar(
+                    backgroundColor: isRefunded
+                        ? Colors.red.shade100
+                        : const Color(0xFFE0F2F1),
+                    child: Icon(
+                      isRefunded ? Icons.money_off : Icons.receipt,
+                      color: isRefunded ? Colors.red : Colors.teal,
+                    ),
                   ),
                   title: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         'Rp ${tx.totalAmount.toStringAsFixed(0)}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.teal),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                          color: isRefunded ? Colors.grey : Colors.teal,
+                          decoration: isRefunded
+                              ? TextDecoration.lineThrough
+                              : TextDecoration.none,
+                        ),
                       ),
-                      if (tx.relatedMedicalRecordId != null)
+                      const Spacer(),
+                      if (isRefunded)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(4)),
-                          child: const Text('KLINIK', style: TextStyle(color: Colors.blue, fontSize: 10, fontWeight: FontWeight.bold)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.red,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'REFUND',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )
+                      else if (tx.relatedMedicalRecordId != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.shade100,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'KLINIK',
+                            style: TextStyle(
+                              color: Colors.blue,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         )
                       else
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: Colors.orange.shade100, borderRadius: BorderRadius.circular(4)),
-                          child: const Text('PETSHOP', style: TextStyle(color: Colors.orange, fontSize: 10, fontWeight: FontWeight.bold)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.shade100,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'PETSHOP',
+                            style: TextStyle(
+                              color: Colors.orange,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                     ],
                   ),
-                  subtitle: Text(formattedDate, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  subtitle: Text(
+                    formattedDate,
+                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  ),
                   children: [
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
-                      color: Colors.grey.shade50,
+                      color: isRefunded
+                          ? Colors.red.shade50.withOpacity(0.5)
+                          : Colors.grey.shade50,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Rincian Pembelian:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                          const Text(
+                            'Rincian Pembelian:',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey,
+                            ),
+                          ),
                           const SizedBox(height: 8),
-                          
-                          // Looping untuk memunculkan item di dalam struk belanja
+
                           ...tx.items.map((item) {
                             return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4.0),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 4.0,
+                              ),
                               child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Expanded(
                                     child: Text(
                                       item.name,
-                                      style: const TextStyle(fontSize: 14),
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        decoration: isRefunded
+                                            ? TextDecoration.lineThrough
+                                            : TextDecoration.none,
+                                      ),
                                     ),
                                   ),
                                   Text(
                                     '${item.qty}x  Rp ${item.price.toStringAsFixed(0)}',
-                                    style: const TextStyle(color: Colors.black87),
+                                    style: TextStyle(
+                                      color: isRefunded
+                                          ? Colors.grey
+                                          : Colors.black87,
+                                      decoration: isRefunded
+                                          ? TextDecoration.lineThrough
+                                          : TextDecoration.none,
+                                    ),
                                   ),
                                 ],
                               ),
                             );
                           }),
-                          
-                          const Divider(height: 24),
+
+                          const Divider(height: 16),
+
+                          // ==========================================
+                          // BARU: BARIS TOMBOL AKSI (CETAK & SHARE WA)
+                          // ==========================================
+                          if (!isRefunded) ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                // Tombol 1: Cetak Thermal
+                                TextButton.icon(
+                                  onPressed: () =>
+                                      _printToThermalPrinter(tx, context),
+                                  icon: const Icon(
+                                    Icons.print,
+                                    color: Colors.teal,
+                                  ),
+                                  label: const Text(
+                                    'Cetak Struk',
+                                    style: TextStyle(color: Colors.teal),
+                                  ),
+                                ),
+                                // Tombol 2: Kirim WhatsApp berbentuk PDF Struk
+                                TextButton.icon(
+                                  onPressed: () => _shareToWhatsApp(tx),
+                                  icon: const Icon(
+                                    Icons.share,
+                                    color: Colors.green,
+                                  ),
+                                  label: const Text(
+                                    'Kirim WA',
+                                    style: TextStyle(color: Colors.green),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 16),
+                          ],
+
+                          // TOMBOL REFUND
+                          if (!isRefunded)
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () {
+                                    showDialog(
+                                      context: context,
+                                      builder: (context) => AlertDialog(
+                                        title: const Text('Refund Transaksi?'),
+                                        content: const Text(
+                                          'Uang akan dianggap kembali, stok barang petshop diretur, dan gembok rekam medis akan dibuka kembali.',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context),
+                                            child: const Text('Batal'),
+                                          ),
+                                          TextButton(
+                                            onPressed: () async {
+                                              Navigator.pop(context);
+                                              bool success = await posProvider
+                                                  .refundTransaction(tx);
+                                              if (context.mounted && success) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text(
+                                                      'Refund Berhasil!',
+                                                    ),
+                                                    backgroundColor:
+                                                        Colors.orange,
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                            child: const Text(
+                                              'Ya, Refund',
+                                              style: TextStyle(
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.settings_backup_restore,
+                                    color: Colors.red,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    'Refund Nota',
+                                    style: TextStyle(
+                                      color: Colors.red,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('ID Transaksi:', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                              Text(tx.id ?? '-', style: const TextStyle(fontSize: 11, color: Colors.grey, fontStyle: FontStyle.italic)),
+                              const Text(
+                                'ID Transaksi:',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                              Text(
+                                tx.id ?? '-',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
                             ],
-                          )
+                          ),
                         ],
                       ),
-                    )
+                    ),
                   ],
                 ),
               );

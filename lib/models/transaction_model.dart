@@ -30,12 +30,15 @@ class CartItem {
   );
 }
 
+// (Biarkan class CartItem tetap seperti sebelumnya)
+
 class TransactionModel {
   String? id;
   DateTime date;
   List<CartItem> items;
   double totalAmount;
-  String? relatedMedicalRecordId; // Jika transaksi ini berasal dari tagihan klinik
+  String? relatedMedicalRecordId;
+  bool isRefunded; // BARU: Penanda apakah transaksi ini sudah dibatalkan/refund
 
   TransactionModel({
     this.id,
@@ -43,6 +46,7 @@ class TransactionModel {
     required this.items,
     required this.totalAmount,
     this.relatedMedicalRecordId,
+    this.isRefunded = false, // Default-nya transaksi sah (belum direfund)
   });
 
   factory TransactionModel.fromMap(Map<String, dynamic> data, String documentId) {
@@ -52,6 +56,7 @@ class TransactionModel {
       items: (data['items'] as List<dynamic>? ?? []).map((i) => CartItem.fromMap(i)).toList(),
       totalAmount: (data['totalAmount'] ?? 0).toDouble(),
       relatedMedicalRecordId: data['relatedMedicalRecordId'],
+      isRefunded: data['isRefunded'] ?? false, // Ambil dari Firestore
     );
   }
 
@@ -61,6 +66,7 @@ class TransactionModel {
       'items': items.map((i) => i.toMap()).toList(),
       'totalAmount': totalAmount,
       'relatedMedicalRecordId': relatedMedicalRecordId,
+      'isRefunded': isRefunded, // Kirim ke Firestore
     };
   }
 }

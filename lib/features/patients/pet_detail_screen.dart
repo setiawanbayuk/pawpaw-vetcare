@@ -273,75 +273,101 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                   // TOMBOL PEMBATALAN (Hanya muncul jika rekam medis belum di-void)
                                   if (!isVoided) ...[
                                     const Divider(height: 24),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: [
-                                        TextButton.icon(
-                                          onPressed: () {
-                                            // Tampilkan dialog konfirmasi pembatalan transaksi (Voiding)
-                                            showDialog(
-                                              context: context,
-                                              builder: (context) => AlertDialog(
-                                                title: const Text(
-                                                  'Batalkan Pemeriksaan?',
-                                                ),
-                                                content: const Text(
-                                                  'Tindakan ini akan membatalkan rekam medis secara permanen dan otomatis mengembalikan stok obat yang digunakan ke gudang.',
-                                                ),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(context),
-                                                    child: const Text(
-                                                      'Kembali',
-                                                    ),
+                                    if (record.isPaid)
+                                      const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.end,
+                                        children: [
+                                          Icon(
+                                            Icons.lock,
+                                            size: 16,
+                                            color: Colors.grey,
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text(
+                                            'Data terkunci (Sudah Lunas di Kasir)',
+                                            style: TextStyle(
+                                              color: Colors.grey,
+                                              fontStyle: FontStyle.italic,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    else
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.end,
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: () {
+                                              // Tampilkan dialog konfirmasi pembatalan transaksi (Voiding)
+                                              showDialog(
+                                                context: context,
+                                                builder: (context) => AlertDialog(
+                                                  title: const Text(
+                                                    'Batalkan Pemeriksaan?',
                                                   ),
-                                                  TextButton(
-                                                    onPressed: () async {
-                                                      Navigator.pop(
-                                                        context,
-                                                      ); // Tutup dialog
-                                                      // Panggil fungsi voiding dari provider
-                                                      await provider
-                                                          .voidMedicalRecord(
-                                                            record,
-                                                          );
-                                                      if (context.mounted) {
-                                                        ScaffoldMessenger.of(
-                                                          context,
-                                                        ).showSnackBar(
-                                                          const SnackBar(
-                                                            content: Text(
-                                                              'Pemeriksaan berhasil dibatalkan & Stok dikembalikan!',
-                                                            ),
-                                                            backgroundColor:
-                                                                Colors.orange,
+                                                  content: const Text(
+                                                    'Tindakan ini akan membatalkan rekam medis secara permanen dan otomatis mengembalikan stok obat yang digunakan ke gudang.',
+                                                  ),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () =>
+                                                          Navigator.pop(
+                                                            context,
                                                           ),
-                                                        );
-                                                      }
-                                                    },
-                                                    child: const Text(
-                                                      'Ya, Batalkan',
-                                                      style: TextStyle(
-                                                        color: Colors.red,
+                                                      child: const Text(
+                                                        'Kembali',
                                                       ),
                                                     ),
-                                                  ),
-                                                ],
+                                                    TextButton(
+                                                      onPressed: () async {
+                                                        Navigator.pop(
+                                                          context,
+                                                        ); // Tutup dialog
+                                                        // Panggil fungsi voiding dari provider
+                                                        await provider
+                                                            .voidMedicalRecord(
+                                                              record,
+                                                            );
+                                                        if (context.mounted) {
+                                                          ScaffoldMessenger.of(
+                                                            context,
+                                                          ).showSnackBar(
+                                                            const SnackBar(
+                                                              content: Text(
+                                                                'Pemeriksaan berhasil dibatalkan & Stok dikembalikan!',
+                                                              ),
+                                                              backgroundColor:
+                                                                  Colors.orange,
+                                                            ),
+                                                          );
+                                                        }
+                                                      },
+                                                      child: const Text(
+                                                        'Ya, Batalkan',
+                                                        style: TextStyle(
+                                                          color: Colors.red,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                            },
+                                            icon: const Icon(
+                                              Icons.cancel,
+                                              color: Colors.red,
+                                            ),
+                                            label: const Text(
+                                              'Batalkan Periksa (Void)',
+                                              style: TextStyle(
+                                                color: Colors.red,
                                               ),
-                                            );
-                                          },
-                                          icon: const Icon(
-                                            Icons.cancel,
-                                            color: Colors.red,
+                                            ),
                                           ),
-                                          label: const Text(
-                                            'Batalkan Periksa (Void)',
-                                            style: TextStyle(color: Colors.red),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                        ],
+                                      ),
                                   ],
                                 ],
                               ),
