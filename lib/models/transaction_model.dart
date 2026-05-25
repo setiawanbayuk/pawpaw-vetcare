@@ -1,0 +1,66 @@
+class CartItem {
+  String itemId;
+  String name;
+  int qty;
+  double price;
+  bool isMedical; // True = dari rekam medis (stok jgn dipotong), False = beli langsung (potong stok)
+
+  CartItem({
+    required this.itemId,
+    required this.name,
+    required this.qty,
+    required this.price,
+    this.isMedical = false, 
+  });
+
+  Map<String, dynamic> toMap() => {
+    'itemId': itemId,
+    'name': name,
+    'qty': qty,
+    'price': price,
+    'isMedical': isMedical,
+  };
+
+  factory CartItem.fromMap(Map<String, dynamic> map) => CartItem(
+    itemId: map['itemId'] ?? '',
+    name: map['name'] ?? '',
+    qty: map['qty'] ?? 1,
+    price: (map['price'] ?? 0).toDouble(),
+    isMedical: map['isMedical'] ?? false,
+  );
+}
+
+class TransactionModel {
+  String? id;
+  DateTime date;
+  List<CartItem> items;
+  double totalAmount;
+  String? relatedMedicalRecordId; // Jika transaksi ini berasal dari tagihan klinik
+
+  TransactionModel({
+    this.id,
+    required this.date,
+    required this.items,
+    required this.totalAmount,
+    this.relatedMedicalRecordId,
+  });
+
+  factory TransactionModel.fromMap(Map<String, dynamic> data, String documentId) {
+    return TransactionModel(
+      id: documentId,
+      date: data['date'] != null ? (data['date'] as dynamic).toDate() : DateTime.now(),
+      items: (data['items'] as List<dynamic>? ?? []).map((i) => CartItem.fromMap(i)).toList(),
+      totalAmount: (data['totalAmount'] ?? 0).toDouble(),
+      relatedMedicalRecordId: data['relatedMedicalRecordId'],
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'date': date,
+      'items': items.map((i) => i.toMap()).toList(),
+      'totalAmount': totalAmount,
+      'relatedMedicalRecordId': relatedMedicalRecordId,
+    };
+  }
+}

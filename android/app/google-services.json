@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "733549781356",
+    "project_id": "pawpaw-vetcare",
+    "storage_bucket": "pawpaw-vetcare.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733549781356:android:ca1898d4063987e8ce1349",
+        "android_client_info": {
+          "package_name": "com.example.pawpaw"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFFgGL1vT9LexGE_t0W-TGewK8YfXylX0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
