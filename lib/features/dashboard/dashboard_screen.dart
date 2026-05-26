@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:pawpaw/features/pos/pos_screen.dart';
 import 'package:provider/provider.dart';
-import '../patients/pet_provider.dart';
-import '../patients/patient_list_screen.dart';
+
+import '../../core/glass_widgets.dart';
+import '../../core/theme.dart';
 import '../inventory/inventory_provider.dart';
-import '../inventory/inventory_list_screen.dart';
-import '../pos/transaction_list_screen.dart';
+import '../patients/pet_provider.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -18,7 +17,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    // Tarik data secara otomatis saat dashboard dibuka agar insight-nya terisi
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<PetProvider>(context, listen: false).fetchData();
       Provider.of<InventoryProvider>(context, listen: false).fetchItems();
@@ -30,167 +28,190 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final petProvider = Provider.of<PetProvider>(context);
     final inventoryProvider = Provider.of<InventoryProvider>(context);
 
+    // Hitung metrics
+    final totalPatients = petProvider.pets.length;
+    final totalInventory = inventoryProvider.items.length;
+    final lowStockItems = inventoryProvider.items
+        .where((item) => item.stock < 5)
+        .length;
+
     return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
         title: const Text('PawPaw Clinic'),
         centerTitle: true,
+        backgroundColor: Colors.white.withOpacity(0.16),
         elevation: 0,
       ),
-      // RefreshIndicator agar user bisa tarik layar ke bawah untuk refresh data
       body: RefreshIndicator(
         onRefresh: () async {
           await petProvider.fetchData();
           await inventoryProvider.fetchItems();
         },
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // --- TEKS SELAMAT DATANG ---
-              const Text(
-                'Halo, Admin! 👋',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        child: Stack(
+          children: [
+            Container(
+              decoration: const BoxDecoration(
+                gradient: AppTheme.backgroundGradient,
               ),
-              const SizedBox(height: 4),
-              const Text(
-                'Ringkasan klinik hari ini:',
-                style: TextStyle(color: Colors.grey, fontSize: 16),
-              ),
-              const SizedBox(height: 24),
-
-              // --- BAGIAN INSIGHT (KARTU STATISTIK) ---
-              Row(
+            ),
+            SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: _buildInsightCard(
-                      title: 'Total Pasien',
-                      value: petProvider.isLoading
-                          ? '...'
-                          : '${petProvider.pets.length}',
-                      icon: Icons.pets,
-                      color: Colors.teal,
+                  // HERO CARD
+                  GlassCard(
+                    margin: const EdgeInsets.only(bottom: 24),
+                    padding: const EdgeInsets.all(24),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryColor.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: const Icon(
+                            Icons.pets,
+                            color: AppTheme.primaryColor,
+                            size: 32,
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: const [
+                              Text(
+                                'Selamat datang! 👋',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Ringkasan performa klinik Anda hari ini',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: _buildInsightCard(
-                      title: 'Total Barang',
-                      value: inventoryProvider.isLoading
-                          ? '...'
-                          : '${inventoryProvider.items.length}',
-                      icon: Icons.inventory_2,
-                      color: Colors.orange,
-                    ),
+
+                  // METRICS GRID
+                  const Text(
+                    'Ringkasan',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildMetricCard(
+                          title: 'Pasien',
+                          value: totalPatients.toString(),
+                          subtitle: 'Terdaftar',
+                          icon: Icons.pets,
+                          color: AppTheme.primaryColor,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildMetricCard(
+                          title: 'Gudang',
+                          value: totalInventory.toString(),
+                          subtitle: 'Item',
+                          icon: Icons.inventory,
+                          color: Colors.orange.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildMetricCard(
+                          title: 'Stok Rendah',
+                          value: lowStockItems.toString(),
+                          subtitle: 'Perhatian',
+                          icon: Icons.warning_rounded,
+                          color: Colors.red.shade500,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildMetricCard(
+                          title: 'Revenue',
+                          value: '\$0',
+                          subtitle: 'Hari ini',
+                          icon: Icons.trending_up,
+                          color: Colors.green.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 32),
+
+                  // TODAY'S CASES
+                  const Text(
+                    'Kasus Hari Ini',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTodaysCasesList(petProvider),
+
+                  const SizedBox(height: 32),
                 ],
               ),
-              const SizedBox(height: 32),
-
-              // --- BAGIAN MENU UTAMA ---
-              const Text(
-                'Menu Utama',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 16),
-
-              _buildMenuCard(
-                context: context,
-                title: 'Pasien & Rekam Medis',
-                subtitle: 'Kelola data hewan dan riwayat periksa',
-                icon: Icons.monitor_heart,
-                colors: [Colors.teal.shade400, Colors.teal.shade700],
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const PatientListScreen(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-
-              _buildMenuCard(
-                context: context,
-                title: 'Gudang & Stok',
-                subtitle: 'Kelola obat, makanan, dan aksesoris',
-                icon: Icons.inventory,
-                colors: [Colors.orange.shade400, Colors.deepOrange.shade500],
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const InventoryListScreen(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-
-              _buildMenuCard(
-                context: context,
-                title: 'Kasir / POS',
-                subtitle: 'Sistem pembayaran dan transaksi (Segera Hadir)',
-                icon: Icons.point_of_sale,
-                colors: [Colors.purple.shade400, Colors.deepPurple.shade600],
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const PosScreen()),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 16),
-
-              // --- KARTU MENU LAPORAN TRANSAKSI ---
-              _buildMenuCard(
-                context: context,
-                title: 'Laporan Keuangan',
-                subtitle: 'Melihat riwayat nota kasir dan omset',
-                icon: Icons.analytics,
-                colors: [Colors.blue.shade400, Colors.blue.shade700],
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const TransactionListScreen(),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  // Widget Bantuan untuk Kartu Insight
-  Widget _buildInsightCard({
+  Widget _buildMetricCard({
     required String title,
     required String value,
+    required String subtitle,
     required IconData icon,
     required Color color,
   }) {
-    return Container(
+    return GlassCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.3)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 28),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
           const SizedBox(height: 12),
           Text(
             value,
             style: TextStyle(
-              fontSize: 24,
+              fontSize: 28,
               fontWeight: FontWeight.bold,
               color: color,
             ),
@@ -198,82 +219,100 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(height: 4),
           Text(
             title,
-            style: TextStyle(color: Colors.grey.shade700, fontSize: 14),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Colors.black54,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            style: const TextStyle(fontSize: 11, color: Colors.grey),
           ),
         ],
       ),
     );
   }
 
-  // Widget Bantuan untuk Tombol Menu Utama
-  Widget _buildMenuCard({
-    required BuildContext context,
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required List<Color> colors,
-    required VoidCallback onTap,
-  }) {
-    return Card(
-      elevation: 4,
-      shadowColor: colors.last.withOpacity(0.4),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            gradient: LinearGradient(
-              colors: colors,
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+  Widget _buildTodaysCasesList(PetProvider petProvider) {
+    if (petProvider.pets.isEmpty) {
+      return GlassCard(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(Icons.inbox_rounded, size: 48, color: Colors.grey.shade400),
+            const SizedBox(height: 16),
+            Text(
+              'Belum ada kasus hari ini',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade600,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Klinik Anda sedang santai. Semua pasien sudah ditangani!',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Tampilkan 3 pasien terakhir
+    final recentPets = petProvider.pets.take(3).toList();
+
+    return Column(
+      children: recentPets.asMap().entries.map((entry) {
+        final index = entry.key;
+        final pet = entry.value;
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: index < recentPets.length - 1 ? 12 : 0,
+          ),
+          child: GlassCard(
+            padding: const EdgeInsets.all(12),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              leading: CircleAvatar(
+                backgroundColor: AppTheme.primaryColor.withOpacity(0.2),
+                child: const Icon(Icons.pets, color: AppTheme.primaryColor),
+              ),
+              title: Text(
+                pet.petName,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                '${pet.species} • ${pet.gender}',
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.green.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Text(
+                  'Aktif',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.green,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ),
           ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 32, color: Colors.white),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.arrow_forward_ios,
-                color: Colors.white,
-                size: 16,
-              ),
-            ],
-          ),
-        ),
-      ),
+        );
+      }).toList(),
     );
   }
 }

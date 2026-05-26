@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../core/glass_widgets.dart';
+import '../../core/theme.dart';
 import 'pos_provider.dart';
 import '../inventory/inventory_provider.dart';
 import '../../models/medical_record_model.dart';
-import '../../models/inventory_model.dart';
 
 class PosScreen extends StatefulWidget {
   const PosScreen({super.key});
@@ -235,6 +237,7 @@ class _PosScreenState extends State<PosScreen> {
     final posProvider = Provider.of<PosProvider>(context);
 
     return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
         title: const Text('Kasir & Petshop'),
         actions: [
@@ -248,38 +251,44 @@ class _PosScreenState extends State<PosScreen> {
             ),
             style: TextButton.styleFrom(
               backgroundColor: Colors.orange.shade600,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
           ),
           const SizedBox(width: 8),
         ],
+        backgroundColor: Colors.white.withOpacity(0.22),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
       ),
       body: invProvider.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : GridView.builder(
+          : Padding(
               padding: const EdgeInsets.all(12),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2, // 2 Kolom kotak barang
-                childAspectRatio: 0.85,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-              ),
-              itemCount: invProvider.items.length,
-              itemBuilder: (context, index) {
-                final item = invProvider.items[index];
-                return Card(
-                  elevation: 2,
-                  child: InkWell(
-                    onTap: () {
-                      posProvider.addToCart(item);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${item.name} ditambah ke keranjang'),
-                          duration: const Duration(milliseconds: 500),
-                        ),
-                      );
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(12.0),
+              child: GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: 0.85,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
+                itemCount: invProvider.items.length,
+                itemBuilder: (context, index) {
+                  final item = invProvider.items[index];
+                  return GlassCard(
+                    padding: const EdgeInsets.all(16),
+                    borderRadius: BorderRadius.circular(26),
+                    child: InkWell(
+                      onTap: () {
+                        posProvider.addToCart(item);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('${item.name} ditambah ke keranjang'),
+                            duration: const Duration(milliseconds: 500),
+                          ),
+                        );
+                      },
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -288,7 +297,7 @@ class _PosScreenState extends State<PosScreen> {
                                 ? Icons.medical_services
                                 : Icons.inventory_2,
                             size: 40,
-                            color: Colors.teal,
+                            color: AppTheme.primaryColor,
                           ),
                           const SizedBox(height: 12),
                           Text(
@@ -315,23 +324,17 @@ class _PosScreenState extends State<PosScreen> {
                         ],
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-
-      // AREA KERANJANG BAWAH
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -5),
-            ),
-          ],
+      bottomNavigationBar: GlassContainer(
+        margin: EdgeInsets.zero,
+        padding: const EdgeInsets.all(18),
+        color: Colors.white.withOpacity(0.22),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(28),
+          topRight: Radius.circular(28),
         ),
         child: SafeArea(
           child: Row(
@@ -350,7 +353,7 @@ class _PosScreenState extends State<PosScreen> {
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        color: Colors.teal,
+                        color: AppTheme.primaryColor,
                       ),
                     ),
                   ],
@@ -358,18 +361,18 @@ class _PosScreenState extends State<PosScreen> {
               ),
               ElevatedButton.icon(
                 onPressed: () => _showCartDialog(context, posProvider),
+                icon: const Icon(Icons.shopping_cart),
+                label: const Text('Lihat Keranjang'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.teal,
+                  backgroundColor: AppTheme.primaryColor,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
+                    horizontal: 22,
+                    vertical: 16,
                   ),
-                ),
-                icon: const Icon(Icons.shopping_cart),
-                label: const Text(
-                  'BAYAR',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
                 ),
               ),
             ],

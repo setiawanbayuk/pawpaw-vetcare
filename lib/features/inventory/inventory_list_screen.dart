@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'inventory_provider.dart';
+
+import '../../core/glass_widgets.dart';
+import '../../core/theme.dart';
 import 'inventory_form_screen.dart';
+import 'inventory_provider.dart';
 
 class InventoryListScreen extends StatefulWidget {
   const InventoryListScreen({super.key});
@@ -14,7 +17,6 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
   @override
   void initState() {
     super.initState();
-    // Tarik data dari Firestore saat halaman dibuka
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<InventoryProvider>(context, listen: false).fetchItems();
     });
@@ -23,8 +25,6 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<InventoryProvider>(context);
-
-    // Filter kategori untuk tab view
     final allItems = provider.items;
     final medicines = provider.items
         .where((i) => i.category == 'Obat')
@@ -35,12 +35,17 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         .toList();
 
     return DefaultTabController(
-      length: 4, // 4 Tab menu filter
+      length: 4,
       child: Scaffold(
+        backgroundColor: AppTheme.backgroundColor,
         appBar: AppBar(
           title: const Text('Gudang Inventaris & Stok'),
+          backgroundColor: Colors.white.withOpacity(0.22),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
           bottom: const TabBar(
             isScrollable: true,
+            indicatorWeight: 3,
             tabs: [
               Tab(text: 'Semua'),
               Tab(text: '💊 Obat'),
@@ -70,14 +75,13 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           },
           icon: const Icon(Icons.add),
           label: const Text('Barang Baru'),
-          backgroundColor: Colors.teal,
+          backgroundColor: AppTheme.primaryColor,
           foregroundColor: Colors.white,
         ),
       ),
     );
   }
 
-  // Widget Pembuat List Data Barang yang Rapi
   Widget _buildItemTable(List<dynamic> items, InventoryProvider provider) {
     if (items.isEmpty) {
       return const Center(child: Text('Tidak ada barang di kategori ini.'));
@@ -88,10 +92,11 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
-        final isLowStock = item.stock <= 5; // Cek kondisi stok menipis
+        final isLowStock = item.stock <= 5;
 
-        return Card(
-          margin: const EdgeInsets.only(bottom: 10),
+        return GlassCard(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(16),
           child: ListTile(
             leading: CircleAvatar(
               backgroundColor: _getCategoryColor(item.category),
@@ -107,7 +112,6 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Indikator Stok
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -116,23 +120,20 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                   decoration: BoxDecoration(
                     color: isLowStock
                         ? Colors.red.shade50
-                        : Colors.teal.shade50,
+                        : AppTheme.primaryColor.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     'Stok: ${item.stock}',
                     style: TextStyle(
-                      color: isLowStock ? Colors.red : Colors.teal,
+                      color: isLowStock ? Colors.red : AppTheme.primaryColor,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-
-                // Menu Pop-up Aksi Edit / Hapus
                 PopupMenuButton<String>(
                   onSelected: (value) async {
                     if (value == 'edit') {
-                      // UBAH NAVIGASI KE InventoryFormScreen
                       Navigator.push(
                         context,
                         MaterialPageRoute(

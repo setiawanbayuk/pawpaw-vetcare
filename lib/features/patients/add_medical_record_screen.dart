@@ -86,12 +86,6 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
         listen: false,
       );
 
-      String medicineRecordText = '-';
-      if (_selectedMedicine != null) {
-        medicineRecordText =
-            '${_selectedMedicine!.name} ($qty ${_selectedMedicine!.unit})';
-      }
-
       // === BAGIAN YANG DIPERBAIKI ===
       // Pastikan medicineId dan medicineQty dikirim ke Model!
       final newRecord = MedicalRecordModel(

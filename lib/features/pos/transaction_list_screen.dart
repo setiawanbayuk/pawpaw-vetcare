@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart'; // Package sakti untuk cetak & share
+
+import '../../core/glass_widgets.dart';
+import '../../core/theme.dart';
 import '../../models/transaction_model.dart';
 import 'pos_provider.dart';
 
@@ -141,9 +144,13 @@ class TransactionListScreen extends StatelessWidget {
     final posProvider = Provider.of<PosProvider>(context, listen: false);
 
     return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
         title: const Text('Riwayat Transaksi Kasir'),
         centerTitle: true,
+        backgroundColor: Colors.white.withOpacity(0.22),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
       ),
       body: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
@@ -151,10 +158,12 @@ class TransactionListScreen extends StatelessWidget {
             .orderBy('date', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting)
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty)
+          }
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
             return const Center(child: Text('Belum ada transaksi masuk.'));
+          }
 
           final docs = snapshot.data!.docs;
 
@@ -165,25 +174,24 @@ class TransactionListScreen extends StatelessWidget {
               final data = docs[index].data() as Map<String, dynamic>;
               final tx = TransactionModel.fromMap(data, docs[index].id);
               final isRefunded = tx.isRefunded;
-
               final formattedDate =
-                  "${tx.date.day}-${tx.date.month}-${tx.date.year}   ${tx.date.hour.toString().padLeft(2, '0')}:${tx.date.minute.toString().padLeft(2, '0')}";
+                  '${tx.date.day}-${tx.date.month}-${tx.date.year}   ${tx.date.hour.toString().padLeft(2, '0')}:${tx.date.minute.toString().padLeft(2, '0')}';
 
-              return Card(
+              return GlassCard(
                 margin: const EdgeInsets.only(bottom: 16),
-                elevation: 2,
-                color: isRefunded ? Colors.red.shade50 : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                padding: const EdgeInsets.all(0),
                 child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   leading: CircleAvatar(
                     backgroundColor: isRefunded
                         ? Colors.red.shade100
                         : const Color(0xFFE0F2F1),
                     child: Icon(
                       isRefunded ? Icons.money_off : Icons.receipt,
-                      color: isRefunded ? Colors.red : Colors.teal,
+                      color: isRefunded ? Colors.red : AppTheme.primaryColor,
                     ),
                   ),
                   title: Row(
@@ -193,7 +201,9 @@ class TransactionListScreen extends StatelessWidget {
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 18,
-                          color: isRefunded ? Colors.grey : Colors.teal,
+                          color: isRefunded
+                              ? Colors.grey
+                              : AppTheme.primaryColor,
                           decoration: isRefunded
                               ? TextDecoration.lineThrough
                               : TextDecoration.none,
@@ -281,7 +291,6 @@ class TransactionListScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 8),
-
                           ...tx.items.map((item) {
                             return Padding(
                               padding: const EdgeInsets.symmetric(
@@ -317,30 +326,25 @@ class TransactionListScreen extends StatelessWidget {
                               ),
                             );
                           }),
-
                           const Divider(height: 16),
-
-                          // ==========================================
-                          // BARU: BARIS TOMBOL AKSI (CETAK & SHARE WA)
-                          // ==========================================
                           if (!isRefunded) ...[
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               children: [
-                                // Tombol 1: Cetak Thermal
                                 TextButton.icon(
                                   onPressed: () =>
                                       _printToThermalPrinter(tx, context),
                                   icon: const Icon(
                                     Icons.print,
-                                    color: Colors.teal,
+                                    color: AppTheme.primaryColor,
                                   ),
                                   label: const Text(
                                     'Cetak Struk',
-                                    style: TextStyle(color: Colors.teal),
+                                    style: TextStyle(
+                                      color: AppTheme.primaryColor,
+                                    ),
                                   ),
                                 ),
-                                // Tombol 2: Kirim WhatsApp berbentuk PDF Struk
                                 TextButton.icon(
                                   onPressed: () => _shareToWhatsApp(tx),
                                   icon: const Icon(
@@ -356,8 +360,6 @@ class TransactionListScreen extends StatelessWidget {
                             ),
                             const Divider(height: 16),
                           ],
-
-                          // TOMBOL REFUND
                           if (!isRefunded)
                             Row(
                               mainAxisAlignment: MainAxisAlignment.end,
@@ -422,7 +424,6 @@ class TransactionListScreen extends StatelessWidget {
                                 ),
                               ],
                             ),
-
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
