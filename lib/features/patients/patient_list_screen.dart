@@ -33,17 +33,40 @@ class _PatientListScreenState extends State<PatientListScreen> {
     super.dispose();
   }
 
-  List<PetModel> _filterPets(List<PetModel> pets) {
+  List<PetModel> _filterPets(PetProvider provider) {
     if (_searchQuery.isEmpty) {
-      return pets;
+      return provider.pets;
     }
-    return pets
-        .where(
-          (pet) =>
-              pet.petName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              pet.species.toLowerCase().contains(_searchQuery.toLowerCase()),
-        )
-        .toList();
+
+    final query = _searchQuery.toLowerCase();
+    return provider.pets.where((pet) {
+      final ownerName = provider.getOwnerName(pet.ownerId).toLowerCase();
+      return pet.petName.toLowerCase().contains(query) ||
+          pet.species.toLowerCase().contains(query) ||
+          ownerName.contains(query);
+    }).toList();
+  }
+
+  Widget _buildSmallStat({required String label, required String value}) {
+    return Expanded(
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -65,17 +88,85 @@ class _PatientListScreenState extends State<PatientListScreen> {
           ),
           Consumer<PetProvider>(
             builder: (context, provider, child) {
-              final filteredPets = _filterPets(provider.pets);
+              final filteredPets = _filterPets(provider);
 
               if (provider.isLoading) {
                 return const Center(child: CircularProgressIndicator());
               }
 
+              final totalOwners = provider.owners.length;
+              final totalPets = provider.pets.length;
+
               return Column(
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: const [
+                                Text(
+                                  'Patient History',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                SizedBox(height: 6),
+                                Text(
+                                  'Ready for today\'s patients?',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryColor.withOpacity(0.16),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.pets,
+                              color: AppTheme.primaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        _buildSmallStat(
+                          label: 'Total Pasien',
+                          value: totalPets.toString(),
+                        ),
+                        const SizedBox(width: 10),
+                        _buildSmallStat(
+                          label: 'Pemilik',
+                          value: totalOwners.toString(),
+                        ),
+                        const SizedBox(width: 10),
+                        _buildSmallStat(label: 'Follow Up', value: '12'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   // SEARCH BAR
                   Padding(
-                    padding: const EdgeInsets.all(16.0),
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
                     child: GlassCard(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -89,7 +180,7 @@ class _PatientListScreenState extends State<PatientListScreen> {
                           });
                         },
                         decoration: InputDecoration(
-                          hintText: 'Cari pasien...',
+                          hintText: 'Cari nama hewan, spesies, atau pemilik...',
                           hintStyle: TextStyle(color: Colors.grey.shade600),
                           border: InputBorder.none,
                           prefixIcon: Icon(
@@ -243,13 +334,43 @@ class _PatientListScreenState extends State<PatientListScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                subtitle: Text(
-                                  '${pet.species} • ${pet.gender}',
-                                  style: const TextStyle(fontSize: 12),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${pet.species} • ${pet.gender} • ${pet.displayAge}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Pemilik: ${provider.getOwnerName(pet.ownerId)}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey.shade700,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                trailing: const Icon(
-                                  Icons.arrow_forward_ios,
-                                  size: 18,
+                                trailing: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.primaryColor.withOpacity(
+                                      0.14,
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    pet.id != null
+                                        ? 'ID: ${pet.id!.substring(0, 6)}'
+                                        : 'ID: -',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
                                 onTap: () {
                                   Navigator.push(
