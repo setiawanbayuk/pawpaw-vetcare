@@ -6,6 +6,7 @@ import '../inventory/inventory_provider.dart';
 import '../patients/patient_list_screen.dart';
 import '../patients/pet_provider.dart';
 import '../pos/pos_screen.dart';
+import '../pos/transaction_list_screen.dart';
 import 'dashboard_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     const PatientListScreen(),
     const InventoryListScreen(),
     const PosScreen(),
+    const TransactionListScreen(),
   ];
 
   @override
@@ -71,6 +73,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             selectedIcon: Icon(Icons.point_of_sale),
             label: 'Kasir',
             tooltip: 'POS/Kasir',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history),
+            label: 'Riwayat',
+            tooltip: 'Riwayat Transaksi',
           ),
         ],
       ),
