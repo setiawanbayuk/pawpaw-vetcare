@@ -61,7 +61,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         backgroundColor: AppTheme.backgroundColor,
         appBar: AppBar(
           title: const Text('Gudang Inventaris & Stok'),
-          backgroundColor: Colors.white.withOpacity(0.22),
+          backgroundColor: AppTheme.glassSurface,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           bottom: const TabBar(
@@ -75,50 +75,68 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
             ],
           ),
         ),
-        body: provider.isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: GlassCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (value) =>
-                            setState(() => _searchQuery = value),
-                        decoration: InputDecoration(
-                          hintText: 'Cari barang, kategori, atau satuan...',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: _searchQuery.isNotEmpty
-                              ? GestureDetector(
-                                  onTap: () {
-                                    _searchController.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                  child: const Icon(Icons.clear),
-                                )
-                              : null,
-                          border: InputBorder.none,
+        body: Stack(
+          children: [
+            Container(
+              decoration: const BoxDecoration(
+                gradient: AppTheme.backgroundGradient,
+              ),
+            ),
+            provider.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: GlassCard(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: TextField(
+                            controller: _searchController,
+                            onChanged: (value) =>
+                                setState(() => _searchQuery = value),
+                            decoration: InputDecoration(
+                              hintText: 'Cari barang, kategori, atau satuan...',
+                              hintStyle: const TextStyle(
+                                color: AppTheme.textMuted,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.search,
+                                color: AppTheme.textMuted,
+                              ),
+                              suffixIcon: _searchQuery.isNotEmpty
+                                  ? GestureDetector(
+                                      onTap: () {
+                                        _searchController.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                      child: const Icon(
+                                        Icons.clear,
+                                        color: AppTheme.textMuted,
+                                      ),
+                                    )
+                                  : null,
+                              border: InputBorder.none,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      Expanded(
+                        child: TabBarView(
+                          children: [
+                            _buildItemTable(allItems, provider),
+                            _buildItemTable(medicines, provider),
+                            _buildItemTable(foods, provider),
+                            _buildItemTable(accessories, provider),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: TabBarView(
-                      children: [
-                        _buildItemTable(allItems, provider),
-                        _buildItemTable(medicines, provider),
-                        _buildItemTable(foods, provider),
-                        _buildItemTable(accessories, provider),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+          ],
+        ),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () {
             Navigator.push(
@@ -174,14 +192,16 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: isLowStock
-                        ? Colors.red.shade50
-                        : AppTheme.primaryColor.withOpacity(0.12),
+                        ? Colors.red.withOpacity(0.18)
+                        : AppTheme.primaryColor.withOpacity(0.18),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     'Stok: ${item.stock}',
                     style: TextStyle(
-                      color: isLowStock ? Colors.red : AppTheme.primaryColor,
+                      color: isLowStock
+                          ? Colors.red.shade200
+                          : AppTheme.primaryColor,
                       fontWeight: FontWeight.bold,
                     ),
                   ),

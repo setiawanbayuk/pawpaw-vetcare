@@ -88,8 +88,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               Text(
                                 'Selamat datang! 👋',
                                 style: TextStyle(
-                                  fontSize: 22,
+                                  fontSize: 24,
                                   fontWeight: FontWeight.bold,
+                                  color: Colors.white,
                                 ),
                               ),
                               SizedBox(height: 4),
@@ -97,7 +98,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 'Ringkasan performa klinik Anda hari ini',
                                 style: TextStyle(
                                   fontSize: 14,
-                                  color: Colors.black54,
+                                  color: AppTheme.textSecondary,
                                 ),
                               ),
                             ],

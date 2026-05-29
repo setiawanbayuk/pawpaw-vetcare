@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import 'pos_provider.dart';
 import '../inventory/inventory_provider.dart';
 import '../../models/medical_record_model.dart';
+import '../../models/inventory_model.dart'; // PERBAIKAN 1: Import ini wajib ada
 
 class PosScreen extends StatefulWidget {
   const PosScreen({super.key});
@@ -33,7 +34,8 @@ class _PosScreenState extends State<PosScreen> {
     super.dispose();
   }
 
-  List<dynamic> _filteredItems(List<dynamic> items) {
+  // PERBAIKAN 2: Mengubah dynamic menjadi InventoryModel agar lebih ketat dan aman
+  List<InventoryModel> _filteredItems(List<InventoryModel> items) {
     if (_searchQuery.isEmpty) return items;
     final query = _searchQuery.toLowerCase();
     return items.where((item) {
@@ -58,19 +60,20 @@ class _PosScreenState extends State<PosScreen> {
             width: double.maxFinite,
             height: 300,
             child: FutureBuilder<QuerySnapshot>(
-              // Mencari rekam medis yang belum dibayar & belum dibatalkan
               future: FirebaseFirestore.instance
                   .collection('medical_records')
                   .where('isPaid', isEqualTo: false)
                   .where('isVoid', isEqualTo: false)
                   .get(),
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting)
+                if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
-                if (!snapshot.hasData || snapshot.data!.docs.isEmpty)
+                }
+                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
                   return const Center(
                     child: Text('Tidak ada tagihan tertunda.'),
                   );
+                }
 
                 final records = snapshot.data!.docs;
 
@@ -117,7 +120,6 @@ class _PosScreenState extends State<PosScreen> {
                         ),
                         trailing: ElevatedButton(
                           onPressed: () {
-                            // Kirim record dan seluruh list items dari gudang ke provider
                             posProvider.addMedicalRecordToCart(
                               record,
                               invProvider.items,
@@ -154,29 +156,38 @@ class _PosScreenState extends State<PosScreen> {
   }
 
   Future<Map<String, String>> _fetchPatientOwner(String petId) async {
-    final petDoc = await FirebaseFirestore.instance
-        .collection('pets')
-        .doc(petId)
-        .get();
-    if (!petDoc.exists) return {'petName': 'Unknown', 'ownerName': 'Unknown'};
+    // PERBAIKAN 3: Mencegah Firebase Crash jika ID Hewan kebetulan kosong
+    if (petId.isEmpty) return {'petName': 'Unknown', 'ownerName': 'Unknown'};
 
-    final petData = petDoc.data() as Map<String, dynamic>;
-    final petName = petData['petName'] ?? 'Unknown';
-    final ownerId = petData['ownerId'] as String?;
+    try {
+      final petDoc = await FirebaseFirestore.instance
+          .collection('pets')
+          .doc(petId)
+          .get();
 
-    if (ownerId == null || ownerId.isEmpty) {
-      return {'petName': petName, 'ownerName': 'Unknown'};
+      if (!petDoc.exists) return {'petName': 'Unknown', 'ownerName': 'Unknown'};
+
+      final petData = petDoc.data() as Map<String, dynamic>;
+      final petName = petData['petName'] ?? 'Unknown';
+      final ownerId = petData['ownerId'] as String?;
+
+      if (ownerId == null || ownerId.isEmpty) {
+        return {'petName': petName, 'ownerName': 'Unknown'};
+      }
+
+      final ownerDoc = await FirebaseFirestore.instance
+          .collection('owners')
+          .doc(ownerId)
+          .get();
+
+      final ownerName = ownerDoc.exists
+          ? (ownerDoc.data() as Map<String, dynamic>)['name'] ?? 'Unknown'
+          : 'Unknown';
+
+      return {'petName': petName, 'ownerName': ownerName};
+    } catch (e) {
+      return {'petName': 'Error', 'ownerName': 'Error'};
     }
-
-    final ownerDoc = await FirebaseFirestore.instance
-        .collection('owners')
-        .doc(ownerId)
-        .get();
-    final ownerName = ownerDoc.exists
-        ? (ownerDoc.data() as Map<String, dynamic>)['name'] ?? 'Unknown'
-        : 'Unknown';
-
-    return {'petName': petName, 'ownerName': ownerName};
   }
 
   // Dialog Keranjang (Muncul saat tombol Bayar ditekan)
@@ -317,7 +328,7 @@ class _PosScreenState extends State<PosScreen> {
               style: TextStyle(color: Colors.white),
             ),
             style: TextButton.styleFrom(
-              backgroundColor: Colors.orange.shade600,
+              backgroundColor: AppTheme.primaryColor,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -325,129 +336,150 @@ class _PosScreenState extends State<PosScreen> {
           ),
           const SizedBox(width: 8),
         ],
-        backgroundColor: Colors.white.withOpacity(0.22),
+        backgroundColor: AppTheme.glassSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
       ),
-      body: invProvider.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: [
-                  GlassCard(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (value) =>
-                          setState(() => _searchQuery = value),
-                      decoration: InputDecoration(
-                        hintText: 'Cari barang atau kategori...',
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? GestureDetector(
-                                onTap: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                                child: const Icon(Icons.clear),
-                              )
-                            : null,
-                        border: InputBorder.none,
+      body: Stack(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: AppTheme.backgroundGradient,
+            ),
+          ),
+          invProvider.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      GlassCard(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value),
+                          decoration: InputDecoration(
+                            hintText: 'Cari barang atau kategori...',
+                            hintStyle: const TextStyle(
+                              color: AppTheme.textMuted,
+                            ),
+                            prefixIcon: const Icon(
+                              Icons.search,
+                              color: AppTheme.textMuted,
+                            ),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? GestureDetector(
+                                    onTap: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                    child: const Icon(
+                                      Icons.clear,
+                                      color: AppTheme.textMuted,
+                                    ),
+                                  )
+                                : null,
+                            border: InputBorder.none,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        final items = _filteredItems(invProvider.items);
-                        if (items.isEmpty) {
-                          return const Center(
-                            child: Text('Tidak ada barang yang cocok.'),
-                          );
-                        }
-                        return GridView.builder(
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                childAspectRatio: 0.85,
-                                crossAxisSpacing: 10,
-                                mainAxisSpacing: 10,
-                              ),
-                          itemCount: items.length,
-                          itemBuilder: (context, index) {
-                            final item = items[index];
-                            return GlassCard(
-                              padding: const EdgeInsets.all(16),
-                              borderRadius: BorderRadius.circular(26),
-                              child: InkWell(
-                                onTap: () {
-                                  posProvider.addToCart(item);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        '${item.name} ditambah ke keranjang',
-                                      ),
-                                      duration: const Duration(
-                                        milliseconds: 500,
-                                      ),
+                      Expanded(
+                        child: Builder(
+                          builder: (context) {
+                            final items = _filteredItems(invProvider.items);
+                            if (items.isEmpty) {
+                              return const Center(
+                                child: Text('Tidak ada barang yang cocok.'),
+                              );
+                            }
+                            return GridView.builder(
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    childAspectRatio: 0.85,
+                                    crossAxisSpacing: 10,
+                                    mainAxisSpacing: 10,
+                                  ),
+                              itemCount: items.length,
+                              itemBuilder: (context, index) {
+                                final item = items[index];
+                                return GlassCard(
+                                  padding: const EdgeInsets.all(16),
+                                  borderRadius: BorderRadius.circular(26),
+                                  child: InkWell(
+                                    onTap: () {
+                                      posProvider.addToCart(item);
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            '${item.name} ditambah ke keranjang',
+                                          ),
+                                          duration: const Duration(
+                                            milliseconds: 500,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          item.category == 'Jasa'
+                                              ? Icons.medical_services
+                                              : Icons.inventory_2,
+                                          size: 40,
+                                          color: AppTheme.primaryColor,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          item.name,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          'Rp ${item.sellingPrice.toStringAsFixed(0)}',
+                                          style: const TextStyle(
+                                            color: Colors.orange,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'Stok: ${item.stock}',
+                                          style: const TextStyle(
+                                            color: AppTheme.textMuted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  );
-                                },
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      item.category == 'Jasa'
-                                          ? Icons.medical_services
-                                          : Icons.inventory_2,
-                                      size: 40,
-                                      color: AppTheme.primaryColor,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      item.name,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      'Rp ${item.sellingPrice.toStringAsFixed(0)}',
-                                      style: const TextStyle(
-                                        color: Colors.orange,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Stok: ${item.stock}',
-                                      style: const TextStyle(
-                                        color: AppTheme.textMuted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                                  ),
+                                );
+                              },
                             );
                           },
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
+        ],
+      ),
       bottomNavigationBar: GlassContainer(
         margin: EdgeInsets.zero,
         padding: const EdgeInsets.all(18),
-        color: Colors.white.withOpacity(0.22),
+        color: AppTheme.glassSurface,
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(28),
           topRight: Radius.circular(28),
