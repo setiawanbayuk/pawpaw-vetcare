@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  static const Color primaryColor = Color(0xFF009688);
-  static const Color secondaryColor = Color(0xFF90CAF9);
-  static const Color backgroundColor = Color(0xFFEDF7F7);
-  static const Color glassSurface = Color.fromRGBO(255, 255, 255, 0.18);
+  static const Color primaryColor = Color(0xFF00BFA5);
+  static const Color secondaryColor = Color(0xFF81D4FA);
+  static const Color backgroundColor = Color(0xFF06101E);
+  static const Color glassSurface = Color.fromRGBO(255, 255, 255, 0.10);
+  static const Color textPrimary = Colors.white;
+  static const Color textSecondary = Color(0xB3FFFFFF);
+  static const Color textMuted = Color(0x8AFFFFFF);
 
   static const LinearGradient backgroundGradient = LinearGradient(
     begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [Color(0xFFF2FCFB), Color(0xFFEAF7F7)],
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF050A16), Color(0xFF112046), Color(0xFF2A1E55)],
   );
 
   static ThemeData get lightTheme {
@@ -19,24 +22,24 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
         background: backgroundColor,
-        brightness: Brightness.light,
+        brightness: Brightness.dark,
       ),
       scaffoldBackgroundColor: backgroundColor,
       textTheme: GoogleFonts.poppinsTextTheme().apply(
-        bodyColor: const Color(0xFF102027),
-        displayColor: const Color(0xFF102027),
+        bodyColor: Colors.white,
+        displayColor: Colors.white,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: Colors.white.withOpacity(0.22),
-        foregroundColor: const Color(0xFF102027),
+        backgroundColor: Colors.white.withOpacity(0.10),
+        foregroundColor: Colors.white,
         centerTitle: true,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Color(0xFF102027)),
+        iconTheme: const IconThemeData(color: Colors.white),
         surfaceTintColor: Colors.transparent,
         titleTextStyle: GoogleFonts.poppins(
           fontSize: 20,
           fontWeight: FontWeight.w700,
-          color: const Color(0xFF102027),
+          color: Colors.white,
         ),
       ),
       cardTheme: CardThemeData(
@@ -58,9 +61,9 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: primaryColor,
-          side: BorderSide(color: primaryColor.withOpacity(0.24)),
-          backgroundColor: Colors.white.withOpacity(0.14),
+          foregroundColor: Colors.white,
+          side: BorderSide(color: Colors.white.withOpacity(0.20)),
+          backgroundColor: Colors.white.withOpacity(0.08),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -69,21 +72,21 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white.withOpacity(0.20),
+        fillColor: Colors.white.withOpacity(0.10),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withOpacity(0.24)),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.20)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withOpacity(0.24)),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.20)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: primaryColor.withOpacity(0.45)),
+          borderSide: BorderSide(color: primaryColor.withOpacity(0.75)),
         ),
-        hintStyle: TextStyle(color: Colors.grey.shade600),
-        labelStyle: TextStyle(color: Colors.grey.shade700),
+        hintStyle: TextStyle(color: Colors.white.withOpacity(0.70)),
+        labelStyle: TextStyle(color: Colors.white.withOpacity(0.85)),
       ),
     );
   }

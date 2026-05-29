@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/theme.dart';
 import '../inventory/inventory_list_screen.dart';
 import '../inventory/inventory_provider.dart';
 import '../patients/patient_list_screen.dart';
@@ -47,7 +48,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             _selectedIndex = index;
           });
         },
-        backgroundColor: Colors.white.withOpacity(0.95),
+        backgroundColor: AppTheme.glassSurface,
         elevation: 8,
         destinations: const [
           NavigationDestination(

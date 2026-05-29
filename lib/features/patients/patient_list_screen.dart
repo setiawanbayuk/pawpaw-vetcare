@@ -61,7 +61,7 @@ class _PatientListScreenState extends State<PatientListScreen> {
             const SizedBox(height: 4),
             Text(
               label,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
             ),
           ],
         ),
@@ -75,7 +75,7 @@ class _PatientListScreenState extends State<PatientListScreen> {
       backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
         title: const Text('Daftar Pasien'),
-        backgroundColor: Colors.white.withOpacity(0.22),
+        backgroundColor: AppTheme.glassSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
       ),
@@ -122,9 +122,9 @@ class _PatientListScreenState extends State<PatientListScreen> {
                                 SizedBox(height: 6),
                                 Text(
                                   'Ready for today\'s patients?',
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontSize: 13,
-                                    color: Colors.black54,
+                                    color: AppTheme.textSecondary,
                                   ),
                                 ),
                               ],
@@ -181,11 +181,11 @@ class _PatientListScreenState extends State<PatientListScreen> {
                         },
                         decoration: InputDecoration(
                           hintText: 'Cari nama hewan, spesies, atau pemilik...',
-                          hintStyle: TextStyle(color: Colors.grey.shade600),
+                          hintStyle: const TextStyle(color: AppTheme.textMuted),
                           border: InputBorder.none,
-                          prefixIcon: Icon(
+                          prefixIcon: const Icon(
                             Icons.search,
-                            color: Colors.grey.shade600,
+                            color: AppTheme.textMuted,
                           ),
                           suffixIcon: _searchQuery.isNotEmpty
                               ? GestureDetector(
@@ -195,9 +195,9 @@ class _PatientListScreenState extends State<PatientListScreen> {
                                       _searchQuery = '';
                                     });
                                   },
-                                  child: Icon(
+                                  child: const Icon(
                                     Icons.clear,
-                                    color: Colors.grey.shade600,
+                                    color: AppTheme.textMuted,
                                   ),
                                 )
                               : null,
@@ -239,9 +239,9 @@ class _PatientListScreenState extends State<PatientListScreen> {
                                     ? 'Silakan tambah data pasien baru'
                                     : 'Coba gunakan kata kunci lain',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 12,
-                                  color: Colors.grey.shade600,
+                                  color: AppTheme.textMuted,
                                 ),
                               ),
                             ],
@@ -344,9 +344,9 @@ class _PatientListScreenState extends State<PatientListScreen> {
                                     const SizedBox(height: 4),
                                     Text(
                                       'Pemilik: ${provider.getOwnerName(pet.ownerId)}',
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         fontSize: 11,
-                                        color: Colors.grey.shade700,
+                                        color: AppTheme.textMuted,
                                       ),
                                     ),
                                   ],

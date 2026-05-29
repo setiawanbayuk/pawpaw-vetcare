@@ -14,6 +14,9 @@ class InventoryListScreen extends StatefulWidget {
 }
 
 class _InventoryListScreenState extends State<InventoryListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
   @override
   void initState() {
     super.initState();
@@ -23,16 +26,34 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
   }
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<dynamic> _filterItems(List<dynamic> items) {
+    if (_searchQuery.isEmpty) return items;
+    final query = _searchQuery.toLowerCase();
+    return items.where((item) {
+      return item.name.toLowerCase().contains(query) ||
+          item.category.toLowerCase().contains(query) ||
+          item.unit.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final provider = Provider.of<InventoryProvider>(context);
-    final allItems = provider.items;
-    final medicines = provider.items
-        .where((i) => i.category == 'Obat')
-        .toList();
-    final foods = provider.items.where((i) => i.category == 'Makanan').toList();
-    final accessories = provider.items
-        .where((i) => i.category == 'Aksesoris')
-        .toList();
+    final allItems = _filterItems(provider.items);
+    final medicines = _filterItems(
+      provider.items.where((i) => i.category == 'Obat').toList(),
+    );
+    final foods = _filterItems(
+      provider.items.where((i) => i.category == 'Makanan').toList(),
+    );
+    final accessories = _filterItems(
+      provider.items.where((i) => i.category == 'Aksesoris').toList(),
+    );
 
     return DefaultTabController(
       length: 4,
@@ -56,12 +77,46 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         ),
         body: provider.isLoading
             ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
+            : Column(
                 children: [
-                  _buildItemTable(allItems, provider),
-                  _buildItemTable(medicines, provider),
-                  _buildItemTable(foods, provider),
-                  _buildItemTable(accessories, provider),
+                  Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (value) =>
+                            setState(() => _searchQuery = value),
+                        decoration: InputDecoration(
+                          hintText: 'Cari barang, kategori, atau satuan...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? GestureDetector(
+                                  onTap: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                  child: const Icon(Icons.clear),
+                                )
+                              : null,
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        _buildItemTable(allItems, provider),
+                        _buildItemTable(medicines, provider),
+                        _buildItemTable(foods, provider),
+                        _buildItemTable(accessories, provider),
+                      ],
+                    ),
+                  ),
                 ],
               ),
         floatingActionButton: FloatingActionButton.extended(

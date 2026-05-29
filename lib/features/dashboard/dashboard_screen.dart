@@ -40,7 +40,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: AppBar(
         title: const Text('PawPaw Clinic'),
         centerTitle: true,
-        backgroundColor: Colors.white.withOpacity(0.16),
+        backgroundColor: AppTheme.glassSurface,
         elevation: 0,
       ),
       body: RefreshIndicator(
@@ -222,13 +222,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.black54,
+              color: AppTheme.textSecondary,
             ),
           ),
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: const TextStyle(fontSize: 11, color: Colors.grey),
+            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
           ),
         ],
       ),
@@ -243,13 +243,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(Icons.inbox_rounded, size: 48, color: Colors.grey.shade400),
+            Icon(Icons.inbox_rounded, size: 48, color: AppTheme.textMuted),
             const SizedBox(height: 16),
             Text(
               'Belum ada kasus hari ini',
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 14,
-                color: Colors.grey.shade600,
+                color: AppTheme.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -257,7 +257,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Text(
               'Klinik Anda sedang santai. Semua pasien sudah ditangani!',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
             ),
           ],
         ),

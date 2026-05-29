@@ -33,14 +33,14 @@ class GlassContainer extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         borderRadius: borderRadius,
-        border: border ?? Border.all(color: Colors.white.withOpacity(0.18)),
+        border: border ?? Border.all(color: Colors.white.withOpacity(0.16)),
         boxShadow:
             boxShadow ??
             [
               BoxShadow(
-                color: Colors.black.withOpacity(0.08),
-                blurRadius: 22,
-                offset: const Offset(0, 10),
+                color: Colors.black.withOpacity(0.20),
+                blurRadius: 28,
+                offset: const Offset(0, 14),
               ),
             ],
       ),
@@ -80,7 +80,7 @@ class GlassCard extends StatelessWidget {
       padding: padding,
       borderRadius: borderRadius,
       blur: blur,
-      color: color ?? AppTheme.glassSurface,
+      color: color ?? const Color.fromARGB(60, 255, 255, 255),
       child: child,
     );
   }
