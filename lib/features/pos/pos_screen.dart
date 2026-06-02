@@ -4,10 +4,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/glass_widgets.dart';
 import '../../core/theme.dart';
+import '../../core/formatters.dart';
 import 'pos_provider.dart';
 import '../inventory/inventory_provider.dart';
 import '../../models/medical_record_model.dart';
-import '../../models/inventory_model.dart'; // PERBAIKAN 1: Import ini wajib ada
+import '../../models/inventory_model.dart';
 
 class PosScreen extends StatefulWidget {
   const PosScreen({super.key});
@@ -18,11 +19,14 @@ class PosScreen extends StatefulWidget {
 
 class _PosScreenState extends State<PosScreen> {
   final TextEditingController _searchController = TextEditingController();
+
   String _searchQuery = '';
+  int _selectedTabIndex = 0;
 
   @override
   void initState() {
     super.initState();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<InventoryProvider>(context, listen: false).fetchItems();
     });
@@ -34,10 +38,11 @@ class _PosScreenState extends State<PosScreen> {
     super.dispose();
   }
 
-  // PERBAIKAN 2: Mengubah dynamic menjadi InventoryModel agar lebih ketat dan aman
   List<InventoryModel> _filteredItems(List<InventoryModel> items) {
     if (_searchQuery.isEmpty) return items;
+
     final query = _searchQuery.toLowerCase();
+
     return items.where((item) {
       return item.name.toLowerCase().contains(query) ||
           item.category.toLowerCase().contains(query) ||
@@ -45,15 +50,16 @@ class _PosScreenState extends State<PosScreen> {
     }).toList();
   }
 
-  // Dialog untuk menarik Rekam Medis yang BELUM LUNAS
   void _showUnpaidMedicalRecords(
     BuildContext context,
     PosProvider posProvider,
     InventoryProvider invProvider,
   ) {
+    final rootContext = context;
+
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Tarik Tagihan Klinik'),
           content: SizedBox(
@@ -69,6 +75,7 @@ class _PosScreenState extends State<PosScreen> {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
+
                 if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
                   return const Center(
                     child: Text('Tidak ada tagihan tertunda.'),
@@ -81,6 +88,7 @@ class _PosScreenState extends State<PosScreen> {
                   itemCount: records.length,
                   itemBuilder: (context, index) {
                     final data = records[index].data() as Map<String, dynamic>;
+
                     final record = MedicalRecordModel.fromMap(
                       data,
                       records[index].id,
@@ -93,7 +101,7 @@ class _PosScreenState extends State<PosScreen> {
                           color: Colors.teal,
                         ),
                         title: Text(
-                          'Periksa Tgl: ${record.checkupDate.day}/${record.checkupDate.month}',
+                          'Periksa Tgl: ${record.checkupDate.day}/${record.checkupDate.month}/${record.checkupDate.year}',
                         ),
                         subtitle: FutureBuilder<Map<String, String>>(
                           future: _fetchPatientOwner(record.petId),
@@ -122,11 +130,12 @@ class _PosScreenState extends State<PosScreen> {
                           onPressed: () {
                             posProvider.addMedicalRecordToCart(
                               record,
-                              invProvider.items,
+                              invProvider.items.cast<InventoryModel>(),
                             );
-                            Navigator.pop(context);
 
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            Navigator.pop(dialogContext);
+
+                            ScaffoldMessenger.of(rootContext).showSnackBar(
                               const SnackBar(
                                 content: Text(
                                   'Seluruh obat resep berhasil ditarik ke kasir!',
@@ -146,7 +155,7 @@ class _PosScreenState extends State<PosScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Tutup'),
             ),
           ],
@@ -156,8 +165,9 @@ class _PosScreenState extends State<PosScreen> {
   }
 
   Future<Map<String, String>> _fetchPatientOwner(String petId) async {
-    // PERBAIKAN 3: Mencegah Firebase Crash jika ID Hewan kebetulan kosong
-    if (petId.isEmpty) return {'petName': 'Unknown', 'ownerName': 'Unknown'};
+    if (petId.isEmpty) {
+      return {'petName': 'Unknown', 'ownerName': 'Unknown'};
+    }
 
     try {
       final petDoc = await FirebaseFirestore.instance
@@ -165,9 +175,12 @@ class _PosScreenState extends State<PosScreen> {
           .doc(petId)
           .get();
 
-      if (!petDoc.exists) return {'petName': 'Unknown', 'ownerName': 'Unknown'};
+      if (!petDoc.exists) {
+        return {'petName': 'Unknown', 'ownerName': 'Unknown'};
+      }
 
       final petData = petDoc.data() as Map<String, dynamic>;
+
       final petName = petData['petName'] ?? 'Unknown';
       final ownerId = petData['ownerId'] as String?;
 
@@ -181,7 +194,7 @@ class _PosScreenState extends State<PosScreen> {
           .get();
 
       final ownerName = ownerDoc.exists
-          ? (ownerDoc.data() as Map<String, dynamic>)['name'] ?? 'Unknown'
+          ? ((ownerDoc.data() as Map<String, dynamic>)['name'] ?? 'Unknown')
           : 'Unknown';
 
       return {'petName': petName, 'ownerName': ownerName};
@@ -190,7 +203,6 @@ class _PosScreenState extends State<PosScreen> {
     }
   }
 
-  // Dialog Keranjang (Muncul saat tombol Bayar ditekan)
   void _showCartDialog(BuildContext context, PosProvider posProvider) {
     showModalBottomSheet(
       context: context,
@@ -198,111 +210,274 @@ class _PosScreenState extends State<PosScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) {
+      builder: (bottomSheetContext) {
         return Padding(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
+            bottom: MediaQuery.of(bottomSheetContext).viewInsets.bottom,
             top: 20,
             left: 16,
             right: 16,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Detail Keranjang',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          child: SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(bottomSheetContext).size.height * 0.80,
               ),
-              const Divider(),
-              if (posProvider.cart.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(32.0),
-                  child: Text('Keranjang masih kosong.'),
-                )
-              else
-                ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: posProvider.cart.length,
-                  itemBuilder: (context, index) {
-                    final item = posProvider.cart[index];
-                    return ListTile(
-                      title: Text(item.name),
-                      subtitle: Text(
-                        'Rp ${item.price.toStringAsFixed(0)} x ${item.qty}',
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete, color: Colors.red),
-                        onPressed: () {
-                          posProvider.removeFromCart(index);
-                          Navigator.pop(context);
-                          _showCartDialog(
-                            context,
-                            posProvider,
-                          ); // Refresh modal
-                        },
-                      ),
-                    );
-                  },
-                ),
-              const Divider(),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'Total Bayar:',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    'Detail Keranjang',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
-                  Text(
-                    'Rp ${posProvider.totalAmount.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.teal,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.teal,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.all(16),
-                  ),
-                  onPressed: posProvider.cart.isEmpty
-                      ? null
-                      : () async {
-                          showDialog(
-                            context: context,
-                            barrierDismissible: false,
-                            builder: (c) => const Center(
-                              child: CircularProgressIndicator(),
+                  const Divider(),
+                  if (posProvider.cart.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(32.0),
+                      child: Text('Keranjang masih kosong.'),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: posProvider.cart.length,
+                        itemBuilder: (context, index) {
+                          final item = posProvider.cart[index];
+
+                          return ListTile(
+                            title: Text(item.name),
+                            subtitle: Text(
+                              '${formatRupiah(item.price)} x ${item.qty}',
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete, color: Colors.red),
+                              onPressed: () {
+                                posProvider.removeFromCart(index);
+                                Navigator.pop(bottomSheetContext);
+                                _showCartDialog(context, posProvider);
+                              },
                             ),
                           );
-                          bool success = await posProvider.checkout();
-                          if (context.mounted) {
-                            Navigator.pop(context); // Tutup loading
-                            Navigator.pop(context); // Tutup modal keranjang
-                            if (success) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Pembayaran Berhasil!'),
-                                  backgroundColor: Colors.green,
-                                ),
-                              );
-                            }
-                          }
                         },
-                  child: const Text(
-                    'PROSES PEMBAYARAN',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  const Divider(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Total Bayar:',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        formatRupiah(posProvider.totalAmount),
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.teal,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.teal,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.all(16),
+                      ),
+                      onPressed: posProvider.cart.isEmpty
+                          ? null
+                          : () async {
+                              showDialog(
+                                context: bottomSheetContext,
+                                barrierDismissible: false,
+                                builder: (_) {
+                                  return const Center(
+                                    child: CircularProgressIndicator(),
+                                  );
+                                },
+                              );
+
+                              final success = await posProvider.checkout();
+
+                              if (!bottomSheetContext.mounted) return;
+
+                              Navigator.pop(bottomSheetContext);
+                              Navigator.pop(bottomSheetContext);
+
+                              if (success) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Pembayaran Berhasil!'),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Pembayaran gagal diproses.'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            },
+                      child: const Text(
+                        'PROSES PEMBAYARAN',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTabButton(String label, int index) {
+    final isSelected = _selectedTabIndex == index;
+
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedTabIndex = index;
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppTheme.primaryColor.withOpacity(0.18)
+              : AppTheme.glassSurface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? AppTheme.primaryColor : Colors.transparent,
+            width: isSelected ? 2 : 0,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected ? AppTheme.primaryColor : AppTheme.textSecondary,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildItemList(List<InventoryModel> items, PosProvider posProvider) {
+    if (items.isEmpty) {
+      return Expanded(
+        child: Center(
+          child: GlassCard(
+            margin: const EdgeInsets.symmetric(horizontal: 24),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.search_off, size: 48, color: AppTheme.primaryColor),
+                const SizedBox(height: 16),
+                Text(
+                  'Barang tidak ditemukan',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Coba gunakan kata kunci lain',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textMuted,
                   ),
                 ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final isLowStock = item.stock <= 5;
+
+        return GlassCard(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(12),
+          child: ListTile(
+            onTap: () {
+              if (item.stock <= 0 && item.category != 'Jasa') {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('${item.name} stoknya habis.'),
+                    backgroundColor: Colors.red,
+                    duration: const Duration(milliseconds: 800),
+                  ),
+                );
+                return;
+              }
+
+              posProvider.addToCart(item);
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('${item.name} ditambah ke keranjang'),
+                  duration: const Duration(milliseconds: 600),
+                ),
+              );
+            },
+            leading: CircleAvatar(
+              backgroundColor: isLowStock
+                  ? Colors.red.shade200
+                  : AppTheme.primaryColor.withOpacity(0.18),
+              child: Icon(
+                item.category == 'Jasa'
+                    ? Icons.medical_services
+                    : Icons.inventory_2,
+                color: Colors.white,
               ),
-              const SizedBox(height: 24),
-            ],
+            ),
+            title: Text(
+              item.name,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            subtitle: Text('${formatRupiah(item.sellingPrice)} / ${item.unit}'),
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: isLowStock
+                    ? Colors.red.withOpacity(0.18)
+                    : AppTheme.primaryColor.withOpacity(0.18),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                item.category == 'Jasa' ? 'Jasa' : 'Stok: ${item.stock}',
+                style: TextStyle(
+                  color: isLowStock
+                      ? Colors.red.shade200
+                      : AppTheme.primaryColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
           ),
         );
       },
@@ -314,38 +489,37 @@ class _PosScreenState extends State<PosScreen> {
     final invProvider = Provider.of<InventoryProvider>(context);
     final posProvider = Provider.of<PosProvider>(context);
 
+    final inventoryItems = invProvider.items.cast<InventoryModel>();
+
+    final allItems = _filteredItems(inventoryItems);
+
+    final medicines = _filteredItems(
+      inventoryItems.where((i) => i.category == 'Obat').toList(),
+    );
+
+    final foods = _filteredItems(
+      inventoryItems.where((i) => i.category == 'Makanan').toList(),
+    );
+
+    final accessories = _filteredItems(
+      inventoryItems.where((i) => i.category == 'Aksesoris').toList(),
+    );
+
+    final services = _filteredItems(
+      inventoryItems.where((i) => i.category == 'Jasa').toList(),
+    );
+
+    final others = _filteredItems(
+      inventoryItems.where((i) => i.category == 'Lainnya').toList(),
+    );
+
     return Scaffold(
+      extendBody: true,
       backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: const Text('Kasir & Petshop'),
-        actions: [
-          TextButton.icon(
-            onPressed: () =>
-                _showUnpaidMedicalRecords(context, posProvider, invProvider),
-            icon: const Icon(Icons.receipt_long, color: Colors.white),
-            label: const Text(
-              'Tarik Tagihan',
-              style: TextStyle(color: Colors.white),
-            ),
-            style: TextButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        backgroundColor: AppTheme.glassSurface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-      ),
       body: Stack(
         children: [
           Container(
-            decoration: const BoxDecoration(
-              gradient: AppTheme.backgroundGradient,
-            ),
+            decoration: BoxDecoration(gradient: AppTheme.backgroundGradient),
           ),
           invProvider.isLoading
               ? const Center(child: CircularProgressIndicator())
@@ -353,6 +527,80 @@ class _PosScreenState extends State<PosScreen> {
                   padding: const EdgeInsets.all(12),
                   child: Column(
                     children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Kasir & Petshop',
+                                    style: TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Proses transaksi penjualan',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppTheme.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              height: 50,
+                              child: ElevatedButton.icon(
+                                onPressed: () {
+                                  _showUnpaidMedicalRecords(
+                                    context,
+                                    posProvider,
+                                    invProvider,
+                                  );
+                                },
+                                icon: const Icon(Icons.receipt_long, size: 18),
+                                label: const Text('Tarik Tagihan'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primaryColor,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _buildTabButton('Semua', 0),
+                              const SizedBox(width: 8),
+                              _buildTabButton('💊 Obat', 1),
+                              const SizedBox(width: 8),
+                              _buildTabButton('🍖 Makanan', 2),
+                              const SizedBox(width: 8),
+                              _buildTabButton('🧸 Aksesoris', 3),
+                              const SizedBox(width: 8),
+                              _buildTabButton('🔧 Jasa', 4),
+                              const SizedBox(width: 8),
+                              _buildTabButton('📦 Lainnya', 5),
+                            ],
+                          ),
+                        ),
+                      ),
                       GlassCard(
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.symmetric(
@@ -361,14 +609,15 @@ class _PosScreenState extends State<PosScreen> {
                         ),
                         child: TextField(
                           controller: _searchController,
-                          onChanged: (value) =>
-                              setState(() => _searchQuery = value),
+                          onChanged: (value) {
+                            setState(() {
+                              _searchQuery = value;
+                            });
+                          },
                           decoration: InputDecoration(
                             hintText: 'Cari barang atau kategori...',
-                            hintStyle: const TextStyle(
-                              color: AppTheme.textMuted,
-                            ),
-                            prefixIcon: const Icon(
+                            hintStyle: TextStyle(color: AppTheme.textMuted),
+                            prefixIcon: Icon(
                               Icons.search,
                               color: AppTheme.textMuted,
                             ),
@@ -376,9 +625,11 @@ class _PosScreenState extends State<PosScreen> {
                                 ? GestureDetector(
                                     onTap: () {
                                       _searchController.clear();
-                                      setState(() => _searchQuery = '');
+                                      setState(() {
+                                        _searchQuery = '';
+                                      });
                                     },
-                                    child: const Icon(
+                                    child: Icon(
                                       Icons.clear,
                                       color: AppTheme.textMuted,
                                     ),
@@ -389,86 +640,16 @@ class _PosScreenState extends State<PosScreen> {
                         ),
                       ),
                       Expanded(
-                        child: Builder(
-                          builder: (context) {
-                            final items = _filteredItems(invProvider.items);
-                            if (items.isEmpty) {
-                              return const Center(
-                                child: Text('Tidak ada barang yang cocok.'),
-                              );
-                            }
-                            return GridView.builder(
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
-                                    childAspectRatio: 0.85,
-                                    crossAxisSpacing: 10,
-                                    mainAxisSpacing: 10,
-                                  ),
-                              itemCount: items.length,
-                              itemBuilder: (context, index) {
-                                final item = items[index];
-                                return GlassCard(
-                                  padding: const EdgeInsets.all(16),
-                                  borderRadius: BorderRadius.circular(26),
-                                  child: InkWell(
-                                    onTap: () {
-                                      posProvider.addToCart(item);
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            '${item.name} ditambah ke keranjang',
-                                          ),
-                                          duration: const Duration(
-                                            milliseconds: 500,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          item.category == 'Jasa'
-                                              ? Icons.medical_services
-                                              : Icons.inventory_2,
-                                          size: 40,
-                                          color: AppTheme.primaryColor,
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Text(
-                                          item.name,
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          'Rp ${item.sellingPrice.toStringAsFixed(0)}',
-                                          style: const TextStyle(
-                                            color: Colors.orange,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Stok: ${item.stock}',
-                                          style: const TextStyle(
-                                            color: AppTheme.textMuted,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            );
-                          },
+                        child: IndexedStack(
+                          index: _selectedTabIndex,
+                          children: [
+                            _buildItemList(allItems, posProvider),
+                            _buildItemList(medicines, posProvider),
+                            _buildItemList(foods, posProvider),
+                            _buildItemList(accessories, posProvider),
+                            _buildItemList(services, posProvider),
+                            _buildItemList(others, posProvider),
+                          ],
                         ),
                       ),
                     ],
@@ -476,54 +657,58 @@ class _PosScreenState extends State<PosScreen> {
                 ),
         ],
       ),
-      bottomNavigationBar: GlassContainer(
-        margin: EdgeInsets.zero,
-        padding: const EdgeInsets.all(18),
-        color: AppTheme.glassSurface,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(28),
-          topRight: Radius.circular(28),
-        ),
-        child: SafeArea(
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Total (${posProvider.cart.length} Item)',
-                      style: const TextStyle(color: AppTheme.textSecondary),
-                    ),
-                    Text(
-                      'Rp ${posProvider.totalAmount.toStringAsFixed(0)}',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryColor,
+      bottomNavigationBar: ClipRRect(
+        child: GlassContainer(
+          margin: EdgeInsets.zero,
+          padding: const EdgeInsets.all(18),
+          color: AppTheme.glassSurface,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(28),
+            topRight: Radius.circular(28),
+          ),
+          child: SafeArea(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Total (${posProvider.cart.length} Item)',
+                        style: const TextStyle(color: AppTheme.textSecondary),
                       ),
+                      Text(
+                        formatRupiah(posProvider.totalAmount),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    _showCartDialog(context, posProvider);
+                  },
+                  icon: const Icon(Icons.shopping_cart),
+                  label: const Text('Detail'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 16,
                     ),
-                  ],
-                ),
-              ),
-              ElevatedButton.icon(
-                onPressed: () => _showCartDialog(context, posProvider),
-                icon: const Icon(Icons.shopping_cart),
-                label: const Text('Lihat Keranjang'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

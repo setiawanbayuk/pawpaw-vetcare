@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/glass_widgets.dart';
 import '../../core/theme.dart';
+import '../../core/formatters.dart';
 import 'inventory_form_screen.dart';
 import 'inventory_provider.dart';
 
@@ -16,6 +17,7 @@ class InventoryListScreen extends StatefulWidget {
 class _InventoryListScreenState extends State<InventoryListScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  int _selectedTabIndex = 0;
 
   @override
   void initState() {
@@ -54,102 +56,170 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     final accessories = _filterItems(
       provider.items.where((i) => i.category == 'Aksesoris').toList(),
     );
+    final services = _filterItems(
+      provider.items.where((i) => i.category == 'Jasa').toList(),
+    );
+    final others = _filterItems(
+      provider.items.where((i) => i.category == 'Lainnya').toList(),
+    );
 
-    return DefaultTabController(
-      length: 4,
-      child: Scaffold(
-        backgroundColor: AppTheme.backgroundColor,
-        appBar: AppBar(
-          title: const Text('Gudang Inventaris & Stok'),
-          backgroundColor: AppTheme.glassSurface,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          bottom: const TabBar(
-            isScrollable: true,
-            indicatorWeight: 3,
-            tabs: [
-              Tab(text: 'Semua'),
-              Tab(text: '💊 Obat'),
-              Tab(text: '🍖 Makanan'),
-              Tab(text: '🧸 Aksesoris'),
-            ],
-          ),
-        ),
-        body: Stack(
-          children: [
-            Container(
-              decoration: const BoxDecoration(
-                gradient: AppTheme.backgroundGradient,
-              ),
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
+      body: Stack(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: AppTheme.backgroundGradient,
             ),
-            provider.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: GlassCard(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
-                          ),
-                          child: TextField(
-                            controller: _searchController,
-                            onChanged: (value) =>
-                                setState(() => _searchQuery = value),
-                            decoration: InputDecoration(
-                              hintText: 'Cari barang, kategori, atau satuan...',
-                              hintStyle: const TextStyle(
-                                color: AppTheme.textMuted,
-                              ),
-                              prefixIcon: const Icon(
-                                Icons.search,
-                                color: AppTheme.textMuted,
-                              ),
-                              suffixIcon: _searchQuery.isNotEmpty
-                                  ? GestureDetector(
-                                      onTap: () {
-                                        _searchController.clear();
-                                        setState(() => _searchQuery = '');
-                                      },
-                                      child: const Icon(
-                                        Icons.clear,
-                                        color: AppTheme.textMuted,
-                                      ),
-                                    )
-                                  : null,
-                              border: InputBorder.none,
+          ),
+          provider.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Header title
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: const [
+                          Text(
+                            'Gudang Inventaris & Stok',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                        ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Kelola stok barang klinik',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
                       ),
-                      Expanded(
-                        child: TabBarView(
+                    ),
+                    // Custom Tab Bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
                           children: [
-                            _buildItemTable(allItems, provider),
-                            _buildItemTable(medicines, provider),
-                            _buildItemTable(foods, provider),
-                            _buildItemTable(accessories, provider),
+                            _buildTabButton('Semua', 0, provider),
+                            const SizedBox(width: 10),
+                            _buildTabButton('💊 Obat', 1, provider),
+                            const SizedBox(width: 10),
+                            _buildTabButton('🍖 Makanan', 2, provider),
+                            const SizedBox(width: 10),
+                            _buildTabButton('🧸 Aksesoris', 3, provider),
+                            const SizedBox(width: 10),
+                            _buildTabButton('🔧 Jasa', 4, provider),
+                            const SizedBox(width: 10),
+                            _buildTabButton('📦 Lainnya', 5, provider),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-          ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: GlassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value),
+                          decoration: InputDecoration(
+                            hintText: 'Cari barang, kategori, atau satuan...',
+                            hintStyle: const TextStyle(
+                              color: AppTheme.textMuted,
+                            ),
+                            prefixIcon: const Icon(
+                              Icons.search,
+                              color: AppTheme.textMuted,
+                            ),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? GestureDetector(
+                                    onTap: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                    child: const Icon(
+                                      Icons.clear,
+                                      color: AppTheme.textMuted,
+                                    ),
+                                  )
+                                : null,
+                            border: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _selectedTabIndex,
+                        children: [
+                          _buildItemTable(allItems, provider),
+                          _buildItemTable(medicines, provider),
+                          _buildItemTable(foods, provider),
+                          _buildItemTable(accessories, provider),
+                          _buildItemTable(services, provider),
+                          _buildItemTable(others, provider),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const InventoryFormScreen(),
+            ),
+          );
+        },
+        backgroundColor: AppTheme.primaryColor,
+        foregroundColor: Colors.white,
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  Widget _buildTabButton(String label, int index, InventoryProvider provider) {
+    final isSelected = _selectedTabIndex == index;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedTabIndex = index;
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppTheme.primaryColor.withOpacity(0.2)
+              : AppTheme.glassSurface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? AppTheme.primaryColor : Colors.transparent,
+            width: isSelected ? 2 : 0,
+          ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const InventoryFormScreen(),
-              ),
-            );
-          },
-          icon: const Icon(Icons.add),
-          label: const Text('Barang Baru'),
-          backgroundColor: AppTheme.primaryColor,
-          foregroundColor: Colors.white,
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected ? AppTheme.primaryColor : AppTheme.textSecondary,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            fontSize: 13,
+          ),
         ),
       ),
     );
@@ -157,7 +227,35 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
 
   Widget _buildItemTable(List<dynamic> items, InventoryProvider provider) {
     if (items.isEmpty) {
-      return const Center(child: Text('Tidak ada barang di kategori ini.'));
+      return Expanded(
+        child: Center(
+          child: GlassCard(
+            margin: const EdgeInsets.symmetric(horizontal: 24),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.search_off, size: 48, color: AppTheme.primaryColor),
+                const SizedBox(height: 16),
+                Text(
+                  'Barang tidak ditemukan',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Coba gunakan kata kunci lain',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
 
     return ListView.builder(
@@ -179,9 +277,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
               item.name,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
-            subtitle: Text(
-              'Rp ${item.sellingPrice.toStringAsFixed(0)} / ${item.unit}',
-            ),
+            subtitle: Text('${formatRupiah(item.sellingPrice)} / ${item.unit}'),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

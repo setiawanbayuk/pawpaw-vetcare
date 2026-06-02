@@ -37,12 +37,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: const Text('PawPaw Clinic'),
-        centerTitle: true,
-        backgroundColor: AppTheme.glassSurface,
-        elevation: 0,
-      ),
       body: RefreshIndicator(
         onRefresh: () async {
           await petProvider.fetchData();
@@ -61,53 +55,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // HERO CARD
-                  GlassCard(
-                    margin: const EdgeInsets.only(bottom: 24),
-                    padding: const EdgeInsets.all(24),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryColor.withOpacity(0.18),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: const Icon(
-                            Icons.pets,
-                            color: AppTheme.primaryColor,
-                            size: 32,
+                  // Header title
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        Text(
+                          'Dashboard',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text(
-                                'Selamat datang! 👋',
-                                style: TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Ringkasan performa klinik Anda hari ini',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ],
+                        SizedBox(height: 4),
+                        Text(
+                          'Pantau performa klinik Anda',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textMuted,
                           ),
                         ),
                       ],
                     ),
                   ),
-
                   // METRICS GRID
                   const Text(
                     'Ringkasan',
