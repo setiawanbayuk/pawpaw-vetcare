@@ -1,4 +1,7 @@
 class OwnerModel {
+  static const String collection = 'owners';
+  static const String idPrefix = 'own';
+
   String? id;
   String name;
   String phone;

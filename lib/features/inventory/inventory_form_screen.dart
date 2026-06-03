@@ -16,6 +16,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
   final _formKey = GlobalKey<FormState>();
 
   late TextEditingController _nameController;
+  late TextEditingController _aliasController;
   late TextEditingController _stockController;
   late TextEditingController _priceController;
 
@@ -46,6 +47,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.item?.name ?? '');
+    _aliasController = TextEditingController(text: widget.item?.alias ?? '');
     _stockController = TextEditingController(
       text: widget.item?.stock.toString() ?? '',
     );
@@ -60,6 +62,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _aliasController.dispose();
     _stockController.dispose();
     _priceController.dispose();
     super.dispose();
@@ -87,6 +90,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
       final itemData = InventoryModel(
         id: widget.item?.id, // ID lama tetap dibawa jika dalam mode edit
         name: _nameController.text,
+        alias: _aliasController.text.trim(),
         category: _selectedCategory!,
         unit: _selectedUnit!,
         stock: int.tryParse(_stockController.text) ?? 0,
@@ -146,6 +150,20 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
                 Icons.inventory,
               ),
               const SizedBox(height: 16),
+              TextFormField(
+                controller: _aliasController,
+                decoration: InputDecoration(
+                  labelText: 'Alias Nota (Opsional)',
+                  hintText: 'Contoh: Vitamin A, Obat Tetes Mata',
+                  helperText:
+                      'Nama ini yang muncul di nota pasien, bukan nama asli obat.',
+                  prefixIcon: const Icon(Icons.receipt_long),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
 
               // Dropdown Kategori
               _buildCategoryDropdown(),
@@ -180,7 +198,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
               ElevatedButton(
                 onPressed: _saveItem,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.teal,
+                  backgroundColor: Color(0xFFD946EF),
                   foregroundColor: Colors.white,
                 ),
                 child: Text(
@@ -295,7 +313,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
                   return ListTile(
                     title: Text(category),
                     tileColor: _selectedCategory == category
-                        ? Colors.teal.withOpacity(0.1)
+                        ? Color(0xFFD946EF).withOpacity(0.1)
                         : null,
                     onTap: () {
                       setState(() => _selectedCategory = category);
@@ -348,7 +366,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
                   return ListTile(
                     title: Text(unit),
                     tileColor: _selectedUnit == unit
-                        ? Colors.teal.withOpacity(0.1)
+                        ? Color(0xFFD946EF).withOpacity(0.1)
                         : null,
                     onTap: () {
                       setState(() => _selectedUnit = unit);

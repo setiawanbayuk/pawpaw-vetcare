@@ -254,7 +254,7 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                   IconButton(
                     icon: const Icon(
                       Icons.add_circle,
-                      color: Colors.teal,
+                      color: Color(0xFFD946EF),
                       size: 36,
                     ),
                     onPressed: () {

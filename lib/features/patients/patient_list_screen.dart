@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/glass_widgets.dart';
 import '../../core/theme.dart';
 import '../../models/pet_model.dart';
+import '../reminders/reminder_provider.dart';
 import 'add_patient_screen.dart';
 import 'pet_detail_screen.dart';
 import 'pet_provider.dart';
@@ -329,20 +330,10 @@ class _PatientListScreenState extends State<PatientListScreen> {
                                     horizontal: 10,
                                     vertical: 6,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primaryColor.withOpacity(
-                                      0.14,
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    pet.id != null
-                                        ? 'ID: ${pet.id!.substring(0, 6)}'
-                                        : 'ID: -',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                  child: Icon(
+                                    Icons.arrow_forward_ios,
+                                    size: 16,
+                                    color: AppTheme.primaryColor,
                                   ),
                                 ),
                                 onTap: () {

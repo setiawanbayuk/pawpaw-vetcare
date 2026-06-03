@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/pet_model.dart';
 import '../../models/owner_model.dart';
 import '../../models/medical_record_model.dart';
+import '../../core/document_id_service.dart';
 
 class PetProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -56,8 +57,13 @@ class PetProvider extends ChangeNotifier {
   // 2. Fungsi menambah Pemilik Baru (Mengembalikan ID Pemilik)
   Future<String?> addOwner(OwnerModel owner) async {
     try {
-      final docRef = await _firestore.collection('owners').add(owner.toMap());
-      return docRef.id; // Mengembalikan ID yang di-generate Firebase
+      final id = await DocumentIdService.instance
+          .generate(OwnerModel.collection);
+      await _firestore
+          .collection(OwnerModel.collection)
+          .doc(id)
+          .set(owner.toMap());
+      return id;
     } catch (e) {
       debugPrint("Gagal menambah pemilik: $e");
       return null;
@@ -67,7 +73,9 @@ class PetProvider extends ChangeNotifier {
   // 3. Fungsi menambah Hewan
   Future<bool> addPet(PetModel pet) async {
     try {
-      await _firestore.collection('pets').add(pet.toMap());
+      final id =
+          await DocumentIdService.instance.generate(PetModel.collection);
+      await _firestore.collection(PetModel.collection).doc(id).set(pet.toMap());
       await fetchData(); // Refresh data setelah berhasil
       return true;
     } catch (e) {
@@ -114,10 +122,13 @@ class PetProvider extends ChangeNotifier {
   // Fungsi untuk menyimpan Rekam Medis baru
   Future<bool> addMedicalRecord(MedicalRecordModel record) async {
     try {
-      final docRef = await _firestore
-          .collection('medical_records')
-          .add(record.toMap());
-      record.id = docRef.id;
+      final id = await DocumentIdService.instance
+          .generate(MedicalRecordModel.collection);
+      await _firestore
+          .collection(MedicalRecordModel.collection)
+          .doc(id)
+          .set(record.toMap());
+      record.id = id;
 
       // POTONG STOK BANYAK OBAT
       for (var med in record.prescribedMedicines) {

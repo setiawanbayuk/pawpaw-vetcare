@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/inventory_model.dart';
+import '../../core/document_id_service.dart';
 
 class InventoryProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -33,7 +34,12 @@ class InventoryProvider extends ChangeNotifier {
   // 2. Tambah Barang Baru
   Future<bool> addItem(InventoryModel item) async {
     try {
-      await _firestore.collection('inventory').add(item.toMap());
+      final id = await DocumentIdService.instance
+          .generate(InventoryModel.collection);
+      await _firestore
+          .collection(InventoryModel.collection)
+          .doc(id)
+          .set(item.toMap());
       await fetchItems(); // Refresh data
       return true;
     } catch (e) {

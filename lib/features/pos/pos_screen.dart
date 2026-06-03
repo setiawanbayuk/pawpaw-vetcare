@@ -7,6 +7,8 @@ import '../../core/theme.dart';
 import '../../core/formatters.dart';
 import 'pos_provider.dart';
 import '../inventory/inventory_provider.dart';
+import '../auth/auth_provider.dart';
+import '../../models/user_model.dart';
 import '../../models/medical_record_model.dart';
 import '../../models/inventory_model.dart';
 
@@ -100,7 +102,7 @@ class _PosScreenState extends State<PosScreen> {
                       child: ListTile(
                         leading: const Icon(
                           Icons.receipt_long,
-                          color: Colors.teal,
+                          color: AppTheme.primaryColor,
                         ),
                         title: Text(
                           'Periksa Tgl: ${record.checkupDate.day}/${record.checkupDate.month}/${record.checkupDate.year}',
@@ -124,27 +126,49 @@ class _PosScreenState extends State<PosScreen> {
                                 Text('Pemilik: ${info['ownerName']}'),
                                 const SizedBox(height: 4),
                                 Text('Keluhan: ${record.anamnesis}'),
+                                if (record.prescribedMedicines.isEmpty)
+                                  const Text(
+                                    'Tanpa resep obat (konsultasi)',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.orange,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
                               ],
                             );
                           },
                         ),
                         trailing: ElevatedButton(
                           onPressed: () {
-                            posProvider.addMedicalRecordToCart(
+                            final hasItems = posProvider.addMedicalRecordToCart(
                               record,
                               invProvider.items.cast<InventoryModel>(),
                             );
 
                             Navigator.pop(dialogContext);
 
-                            ScaffoldMessenger.of(rootContext).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Seluruh obat resep berhasil ditarik ke kasir!',
+                            if (hasItems) {
+                              ScaffoldMessenger.of(rootContext).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    record.prescribedMedicines.isEmpty
+                                        ? 'Tagihan konsultasi berhasil ditarik ke kasir!'
+                                        : 'Seluruh obat resep berhasil ditarik ke kasir!',
+                                  ),
+                                  backgroundColor: Colors.green,
                                 ),
-                                backgroundColor: Colors.orange,
-                              ),
-                            );
+                              );
+                            } else {
+                              ScaffoldMessenger.of(rootContext).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Rekam medis terhubung. Tambahkan jasa konsultasi dari tab Jasa di kasir.',
+                                  ),
+                                  backgroundColor: Colors.orange,
+                                ),
+                              );
+                            }
                           },
                           child: const Text('TARIK'),
                         ),
@@ -205,7 +229,11 @@ class _PosScreenState extends State<PosScreen> {
     }
   }
 
-  void _showCartDialog(BuildContext context, PosProvider posProvider) {
+  void _showCartDialog(
+    BuildContext context,
+    PosProvider posProvider,
+    InventoryProvider invProvider,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -233,10 +261,39 @@ class _PosScreenState extends State<PosScreen> {
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
                   const Divider(),
-                  if (posProvider.cart.isEmpty)
+                  if (posProvider.cart.isEmpty &&
+                      posProvider.activeMedicalRecordId == null)
                     const Padding(
                       padding: EdgeInsets.all(32.0),
                       child: Text('Keranjang masih kosong.'),
+                    )
+                  else if (posProvider.cart.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.link,
+                            size: 40,
+                            color: AppTheme.primaryColor.withValues(alpha: 0.8),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Tagihan rekam medis sudah terhubung.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Tambahkan jasa konsultasi dari tab Jasa, lalu bayar.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
                     )
                   else
                     Flexible(
@@ -256,7 +313,11 @@ class _PosScreenState extends State<PosScreen> {
                               onPressed: () {
                                 posProvider.removeFromCart(index);
                                 Navigator.pop(bottomSheetContext);
-                                _showCartDialog(context, posProvider);
+                                _showCartDialog(
+                                  context,
+                                  posProvider,
+                                  invProvider,
+                                );
                               },
                             ),
                           );
@@ -279,42 +340,110 @@ class _PosScreenState extends State<PosScreen> {
                         style: const TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
-                          color: Colors.teal,
+                          color: AppTheme.primaryColor,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    decoration: InputDecoration(
-                      labelText: 'Metode Pembayaran',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.14),
+                        width: 1,
                       ),
                     ),
-                    value: _selectedPaymentType,
-                    items: _paymentTypes
-                        .map(
-                          (type) => DropdownMenuItem(
-                            value: type,
-                            child: Text(type),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButtonFormField<String>(
+                        value: _selectedPaymentType,
+                        isExpanded: true,
+                        dropdownColor: const Color(0xFF2B2433),
+                        borderRadius: BorderRadius.circular(16),
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: Colors.white70,
+                        ),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Metode Pembayaran',
+                          labelStyle: TextStyle(
+                            color: Colors.white60,
+                            fontSize: 13,
                           ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() {
-                          _selectedPaymentType = value;
-                        });
-                      }
-                    },
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(vertical: 6),
+                        ),
+                        selectedItemBuilder: (context) {
+                          return _paymentTypes.map((type) {
+                            return Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                type,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            );
+                          }).toList();
+                        },
+                        items: _paymentTypes.map((type) {
+                          return DropdownMenuItem<String>(
+                            value: type,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  type == 'Tunai'
+                                      ? Icons.payments_rounded
+                                      : type == 'QR'
+                                      ? Icons.qr_code_rounded
+                                      : Icons.account_balance_rounded,
+                                  color: AppTheme.primaryColor,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  type,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() {
+                              _selectedPaymentType = value;
+                            });
+                          }
+                        },
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.teal,
+                        backgroundColor: AppTheme.primaryColor,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.all(16),
                       ),
@@ -331,7 +460,13 @@ class _PosScreenState extends State<PosScreen> {
                                 },
                               );
 
-                              final success = await posProvider.checkout(_selectedPaymentType);
+                              final success = await posProvider.checkout(
+                                _selectedPaymentType,
+                              );
+
+                              if (success) {
+                                await invProvider.fetchItems();
+                              }
 
                               if (!bottomSheetContext.mounted) return;
 
@@ -341,7 +476,9 @@ class _PosScreenState extends State<PosScreen> {
                               if (success) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('Pembayaran Berhasil!'),
+                                    content: Text(
+                                      'Pembayaran Berhasil! Stok barang diperbarui.',
+                                    ),
                                     backgroundColor: Colors.green,
                                   ),
                                 );
@@ -473,10 +610,7 @@ class _PosScreenState extends State<PosScreen> {
             },
             leading: CircleAvatar(
               backgroundColor: _getCategoryColor(item.category),
-              child: Icon(
-                _getCategoryIcon(item.category),
-                color: Colors.white,
-              ),
+              child: Icon(_getCategoryIcon(item.category), color: Colors.white),
             ),
             title: Text(
               item.name,
@@ -541,6 +675,8 @@ class _PosScreenState extends State<PosScreen> {
   Widget build(BuildContext context) {
     final invProvider = Provider.of<InventoryProvider>(context);
     final posProvider = Provider.of<PosProvider>(context);
+    final auth = Provider.of<AuthProvider>(context);
+    final isDokter = auth.role == UserRole.dokter;
 
     final inventoryItems = invProvider.items.cast<InventoryModel>();
 
@@ -608,28 +744,30 @@ class _PosScreenState extends State<PosScreen> {
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              height: 50,
-                              child: ElevatedButton.icon(
-                                onPressed: () {
-                                  _showUnpaidMedicalRecords(
-                                    context,
-                                    posProvider,
-                                    invProvider,
-                                  );
-                                },
-                                icon: const Icon(Icons.receipt_long, size: 18),
-                                label: const Text('Tarik Tagihan'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.primaryColor,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
+                            if (isDokter) ...[
+                              const SizedBox(width: 12),
+                              SizedBox(
+                                height: 50,
+                                child: ElevatedButton.icon(
+                                  onPressed: () {
+                                    _showUnpaidMedicalRecords(
+                                      context,
+                                      posProvider,
+                                      invProvider,
+                                    );
+                                  },
+                                  icon: const Icon(Icons.receipt_long, size: 18),
+                                  label: const Text('Tarik Tagihan'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppTheme.primaryColor,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -744,7 +882,7 @@ class _PosScreenState extends State<PosScreen> {
                 ),
                 ElevatedButton.icon(
                   onPressed: () {
-                    _showCartDialog(context, posProvider);
+                    _showCartDialog(context, posProvider, invProvider);
                   },
                   icon: const Icon(Icons.shopping_cart),
                   label: const Text('Detail'),

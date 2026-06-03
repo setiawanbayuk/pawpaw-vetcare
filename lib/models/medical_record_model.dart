@@ -23,6 +23,9 @@ class PrescribedMedicine {
 
 // MODEL REKAM MEDIS UTAMA
 class MedicalRecordModel {
+  static const String collection = 'medical_records';
+  static const String idPrefix = 'med';
+
   String? id;
   String petId;
   DateTime checkupDate;

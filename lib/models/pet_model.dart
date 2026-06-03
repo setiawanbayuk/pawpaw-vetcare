@@ -1,4 +1,7 @@
 class PetModel {
+  static const String collection = 'pets';
+  static const String idPrefix = 'pet';
+
   String? id;
   String ownerId;
   String petName;

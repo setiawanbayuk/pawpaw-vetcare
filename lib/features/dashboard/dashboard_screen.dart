@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/formatters.dart';
 import '../../core/glass_widgets.dart';
 import '../../core/theme.dart';
 import '../inventory/inventory_provider.dart';
 import '../patients/pet_provider.dart';
+import 'dashboard_provider.dart';
+import 'revenue_chart_widget.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -20,6 +23,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<PetProvider>(context, listen: false).fetchData();
       Provider.of<InventoryProvider>(context, listen: false).fetchItems();
+      Provider.of<DashboardProvider>(context, listen: false).fetchTransactions();
     });
   }
 
@@ -27,6 +31,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final petProvider = Provider.of<PetProvider>(context);
     final inventoryProvider = Provider.of<InventoryProvider>(context);
+    final dashboardProvider = Provider.of<DashboardProvider>(context);
 
     // Hitung metrics
     final totalPatients = petProvider.pets.length;
@@ -41,6 +46,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onRefresh: () async {
           await petProvider.fetchData();
           await inventoryProvider.fetchItems();
+          await dashboardProvider.fetchTransactions();
         },
         child: Stack(
           children: [
@@ -123,8 +129,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _buildMetricCard(
-                          title: 'Revenue',
-                          value: '\$0',
+                          title: 'Pemasukan',
+                          value: formatRupiah(dashboardProvider.todayRevenue),
                           subtitle: 'Hari ini',
                           icon: Icons.trending_up,
                           color: Colors.green.shade600,
@@ -132,6 +138,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ],
                   ),
+
+                  const SizedBox(height: 32),
+
+                  const RevenueChartWidget(),
 
                   const SizedBox(height: 32),
 
@@ -182,8 +192,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(height: 12),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 28,
+              fontSize: 22,
               fontWeight: FontWeight.bold,
               color: color,
             ),

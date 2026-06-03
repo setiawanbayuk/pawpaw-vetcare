@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/transaction_model.dart';
 import '../../models/inventory_model.dart';
 import '../../models/medical_record_model.dart';
+import '../../core/document_id_service.dart';
 
 class PosProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -27,6 +28,7 @@ class PosProvider extends ChangeNotifier {
         CartItem(
           itemId: item.id!,
           name: item.name,
+          receiptName: item.receiptName,
           qty: 1,
           price: item.sellingPrice,
           isMedical: false, // Tanda: Barang reguler, stok harus dipotong nanti
@@ -36,8 +38,9 @@ class PosProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // 2. Tarik Tagihan Rekam Medis (Stok TIDAK dipotong lagi)
-  void addMedicalRecordToCart(
+  // 2. Tarik Tagihan Rekam Medis (Stok TIDAK dipotong lagi untuk obat resep)
+  /// Mengembalikan true jika ada item di keranjang setelah ditarik.
+  bool addMedicalRecordToCart(
     MedicalRecordModel record,
     List<InventoryModel> inventoryItems,
   ) {
@@ -47,9 +50,7 @@ class PosProvider extends ChangeNotifier {
 
     _activeMedicalRecordId = record.id;
 
-    // Looping semua obat yang ada di dalam rekam medis tersebut
     for (var prescribedMed in record.prescribedMedicines) {
-      // Cari data obat asli di gudang untuk mengambil harga jualnya
       InventoryModel? matchingItem;
       try {
         matchingItem = inventoryItems.firstWhere(
@@ -64,22 +65,52 @@ class PosProvider extends ChangeNotifier {
           CartItem(
             itemId: prescribedMed.medicineId,
             name: '${prescribedMed.name} (Resep)',
+            receiptName: matchingItem.receiptName,
             qty: prescribedMed.qty,
             price: matchingItem.sellingPrice,
-            isMedical:
-                true, // Tanda: dari rekam medis, STOK JANGAN DIPOTONG LAGI
+            isMedical: true,
           ),
         );
       }
     }
+
+    // Konsultasi tanpa resep obat: tambahkan jasa konsultasi otomatis
+    if (record.prescribedMedicines.isEmpty) {
+      final consultationItem = _findConsultationItem(inventoryItems);
+      if (consultationItem != null && consultationItem.id != null) {
+        _cart.add(
+          CartItem(
+            itemId: consultationItem.id!,
+            name: consultationItem.name,
+            receiptName: consultationItem.receiptName,
+            qty: 1,
+            price: consultationItem.sellingPrice,
+            isMedical: false,
+          ),
+        );
+      }
+    }
+
     notifyListeners();
+    return _cart.isNotEmpty;
+  }
+
+  InventoryModel? _findConsultationItem(List<InventoryModel> items) {
+    final jasaItems =
+        items.where((item) => item.category == 'Jasa').toList();
+    if (jasaItems.isEmpty) return null;
+
+    for (final item in jasaItems) {
+      if (item.name.toLowerCase().contains('konsultasi')) {
+        return item;
+      }
+    }
+
+    return jasaItems.first;
   }
 
   void removeFromCart(int index) {
     _cart.removeAt(index);
-    if (_cart.isEmpty) {
-      _activeMedicalRecordId = null;
-    }
     notifyListeners();
   }
 
@@ -102,8 +133,14 @@ class PosProvider extends ChangeNotifier {
         relatedMedicalRecordId: _activeMedicalRecordId,
       );
 
+      final transactionId = await DocumentIdService.instance
+          .generate(TransactionModel.collection);
+
       // A. Simpan data struk transaksi ke database
-      await _firestore.collection('transactions').add(newTransaction.toMap());
+      await _firestore
+          .collection(TransactionModel.collection)
+          .doc(transactionId)
+          .set(newTransaction.toMap());
 
       // B. Potong Stok Gudang (HANYA UNTUK BARANG YANG BUKAN DARI REKAM MEDIS)
       for (var item in _cart) {

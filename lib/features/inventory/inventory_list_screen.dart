@@ -38,6 +38,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     final query = _searchQuery.toLowerCase();
     return items.where((item) {
       return item.name.toLowerCase().contains(query) ||
+          item.alias.toLowerCase().contains(query) ||
           item.category.toLowerCase().contains(query) ||
           item.unit.toLowerCase().contains(query);
     }).toList();
@@ -277,7 +278,21 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
               item.name,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
-            subtitle: Text('${formatRupiah(item.sellingPrice)} / ${item.unit}'),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${formatRupiah(item.sellingPrice)} / ${item.unit}'),
+                if (item.alias.trim().isNotEmpty)
+                  Text(
+                    'Nota: ${item.alias}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+              ],
+            ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -354,6 +369,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         return Icons.fastfood;
       case 'Aksesoris':
         return Icons.toys;
+      case 'Jasa':
+        return Icons.medical_services;
       default:
         return Icons.category;
     }
@@ -362,13 +379,15 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
   Color _getCategoryColor(String category) {
     switch (category) {
       case 'Obat':
-        return Colors.blue;
+        return Colors.teal;
       case 'Makanan':
         return Colors.orange;
       case 'Aksesoris':
         return Colors.purple;
+      case 'Jasa':
+        return Colors.blue;
       default:
-        return Colors.grey;
+        return AppTheme.primaryColor.withOpacity(0.18);
     }
   }
 

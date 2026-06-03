@@ -3,7 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/glass_widgets.dart';
 import '../../core/theme.dart';
+import '../../models/patient_reminder_model.dart';
 import '../../models/pet_model.dart';
+import '../reminders/add_reminder_screen.dart';
+import '../reminders/reminder_provider.dart';
 import 'pet_provider.dart';
 import 'add_medical_record_screen.dart';
 import 'edit_patient_screen.dart';
@@ -31,12 +34,17 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         context,
         listen: false,
       ).fetchMedicalRecords(petId);
+      Provider.of<ReminderProvider>(
+        context,
+        listen: false,
+      ).fetchReminders();
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<PetProvider>(context);
+    final reminderProvider = Provider.of<ReminderProvider>(context);
 
     final currentPet = provider.pets.firstWhere(
       (p) => p.id == widget.pet.id,
@@ -81,13 +89,15 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        const CircleAvatar(
+                        CircleAvatar(
                           radius: 30,
-                          backgroundColor: Color(0xFFE0F2F1),
-                          child: Icon(
+                          backgroundColor: AppTheme.primaryColor.withOpacity(
+                            0.2,
+                          ),
+                          child: const Icon(
                             Icons.pets,
                             size: 30,
-                            color: Color(0xFF009688),
+                            color: AppTheme.primaryColor,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -141,6 +151,37 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Pengingat Kontrol',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => AddReminderScreen(
+                                preselectedPet: currentPet,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.add_alarm, size: 18),
+                        label: const Text('Tambah'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _buildRemindersSection(
+                    reminderProvider.remindersForPet(currentPet.id ?? ''),
+                  ),
+                  const SizedBox(height: 20),
                   const Text(
                     'Riwayat Rekam Medis',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -149,18 +190,25 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                   if (provider.isLoading)
                     const Center(child: CircularProgressIndicator())
                   else if (provider.medicalRecords.isEmpty)
-                    GlassCard(
-                      padding: const EdgeInsets.all(24),
-                      child: const Column(
-                        children: [
-                          Icon(Icons.history, size: 48, color: Colors.teal),
-                          SizedBox(height: 16),
-                          Text(
-                            'Belum ada riwayat rekam medis.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                        ],
+                    Center(
+                      child: GlassCard(
+                        margin: const EdgeInsets.symmetric(horizontal: 24),
+                        padding: const EdgeInsets.all(24),
+                        child: const Column(
+                          children: [
+                            Icon(
+                              Icons.history,
+                              size: 48,
+                              color: AppTheme.primaryColor,
+                            ),
+                            SizedBox(height: 16),
+                            Text(
+                              'Belum ada riwayat rekam medis.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontWeight: FontWeight.w500),
+                            ),
+                          ],
+                        ),
                       ),
                     )
                   else
@@ -193,7 +241,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                             ),
                             leading: Icon(
                               Icons.medical_services,
-                              color: isVoided ? Colors.grey : Colors.teal,
+                              color: isVoided
+                                  ? Colors.grey
+                                  : AppTheme.primaryColor,
                             ),
                             title: Row(
                               children: [
@@ -246,11 +296,25 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(16.0),
                                 decoration: BoxDecoration(
-                                  color: isVoided
-                                      ? const Color(0xFFFFF1F1)
-                                      : const Color(0xFFF8FAFC),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: isVoided
+                                        ? [
+                                            Colors.red.withOpacity(0.10),
+                                            Colors.red.withOpacity(0.04),
+                                          ]
+                                        : [
+                                            Colors.white.withOpacity(0.10),
+                                            Colors.white.withOpacity(0.04),
+                                          ],
+                                  ),
                                   borderRadius: const BorderRadius.vertical(
                                     bottom: Radius.circular(12),
+                                  ),
+                                  border: Border.all(
+                                    color: Colors.white.withOpacity(0.10),
+                                    width: 1,
                                   ),
                                 ),
                                 child: Column(
@@ -261,12 +325,12 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                           MainAxisAlignment.spaceBetween,
                                       children: [
                                         Text(
-                                          '⚖️ Berat: ${record.weight} Kg',
+                                          'Berat: ${record.weight} Kg',
                                           style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isVoided
-                                                ? Colors.grey.shade600
-                                                : const Color(0xFF1F2937),
+                                                ? Colors.white54
+                                                : Colors.white,
                                           ),
                                         ),
                                         Text(
@@ -274,22 +338,21 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                           style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isVoided
-                                                ? Colors.grey.shade600
-                                                : const Color(0xFF1F2937),
+                                                ? Colors.white54
+                                                : Colors.white,
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const Divider(
+                                    Divider(
                                       height: 24,
-                                      color: Color(0xFFCBD5E1),
+                                      color: Colors.white.withOpacity(0.12),
                                     ),
-
                                     const Text(
                                       'Anamnesa:',
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.teal,
+                                        color: Color(0xFFE879F9),
                                       ),
                                     ),
                                     const SizedBox(height: 4),
@@ -297,20 +360,19 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                       record.anamnesis,
                                       style: TextStyle(
                                         color: isVoided
-                                            ? Colors.grey.shade600
-                                            : const Color(0xFF334155),
+                                            ? Colors.white54
+                                            : Colors.white70,
                                         decoration: isVoided
                                             ? TextDecoration.lineThrough
                                             : TextDecoration.none,
                                       ),
                                     ),
-
                                     const SizedBox(height: 12),
                                     const Text(
                                       'Tindakan:',
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.teal,
+                                        color: Color(0xFFE879F9),
                                       ),
                                     ),
                                     const SizedBox(height: 4),
@@ -318,20 +380,19 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                       record.treatment,
                                       style: TextStyle(
                                         color: isVoided
-                                            ? Colors.grey.shade600
-                                            : const Color(0xFF334155),
+                                            ? Colors.white54
+                                            : Colors.white70,
                                         decoration: isVoided
                                             ? TextDecoration.lineThrough
                                             : TextDecoration.none,
                                       ),
                                     ),
-
                                     const SizedBox(height: 12),
                                     const Text(
                                       'Obat Diberikan:',
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.teal,
+                                        color: Color(0xFFE879F9),
                                       ),
                                     ),
                                     const SizedBox(height: 4),
@@ -339,18 +400,17 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                       record.medicineText,
                                       style: TextStyle(
                                         color: isVoided
-                                            ? Colors.grey.shade600
-                                            : const Color(0xFF334155),
+                                            ? Colors.white54
+                                            : Colors.white70,
                                         decoration: isVoided
                                             ? TextDecoration.lineThrough
                                             : TextDecoration.none,
                                       ),
                                     ),
-
                                     if (!isVoided) ...[
-                                      const Divider(
+                                      Divider(
                                         height: 24,
-                                        color: Color(0xFFCBD5E1),
+                                        color: Colors.white.withOpacity(0.12),
                                       ),
                                       if (record.isPaid)
                                         Row(
@@ -360,88 +420,14 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                             Icon(
                                               Icons.lock,
                                               size: 16,
-                                              color: Colors.grey.shade600,
+                                              color: Colors.white54,
                                             ),
                                             const SizedBox(width: 8),
-                                            Text(
+                                            const Text(
                                               'Data terkunci (Sudah Lunas di Kasir)',
                                               style: TextStyle(
-                                                color: Colors.grey.shade700,
+                                                color: Colors.white60,
                                                 fontStyle: FontStyle.italic,
-                                              ),
-                                            ),
-                                          ],
-                                        )
-                                      else
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.end,
-                                          children: [
-                                            TextButton.icon(
-                                              onPressed: () {
-                                                showDialog(
-                                                  context: context,
-                                                  builder: (context) => AlertDialog(
-                                                    title: const Text(
-                                                      'Batalkan Pemeriksaan?',
-                                                    ),
-                                                    content: const Text(
-                                                      'Tindakan ini akan membatalkan rekam medis secara permanen dan otomatis mengembalikan stok obat yang digunakan ke gudang.',
-                                                    ),
-                                                    actions: [
-                                                      TextButton(
-                                                        onPressed: () =>
-                                                            Navigator.pop(
-                                                              context,
-                                                            ),
-                                                        child: const Text(
-                                                          'Kembali',
-                                                        ),
-                                                      ),
-                                                      TextButton(
-                                                        onPressed: () async {
-                                                          Navigator.pop(
-                                                            context,
-                                                          );
-                                                          await provider
-                                                              .voidMedicalRecord(
-                                                                record,
-                                                              );
-                                                          if (context.mounted) {
-                                                            ScaffoldMessenger.of(
-                                                              context,
-                                                            ).showSnackBar(
-                                                              const SnackBar(
-                                                                content: Text(
-                                                                  'Pemeriksaan berhasil dibatalkan & Stok dikembalikan!',
-                                                                ),
-                                                                backgroundColor:
-                                                                    Colors
-                                                                        .orange,
-                                                              ),
-                                                            );
-                                                          }
-                                                        },
-                                                        child: const Text(
-                                                          'Ya, Batalkan',
-                                                          style: TextStyle(
-                                                            color: Colors.red,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                );
-                                              },
-                                              icon: const Icon(
-                                                Icons.cancel,
-                                                color: Colors.red,
-                                              ),
-                                              label: const Text(
-                                                'Batalkan Periksa (Void)',
-                                                style: TextStyle(
-                                                  color: Colors.red,
-                                                ),
                                               ),
                                             ),
                                           ],
@@ -461,7 +447,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
         onPressed: () {
           final petId = currentPet.id ?? widget.pet.id;
 
@@ -485,11 +471,68 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
             ),
           );
         },
-        icon: const Icon(Icons.add),
-        label: const Text('Rekam Medis'),
-        backgroundColor: Colors.teal,
+        backgroundColor: AppTheme.primaryColor,
         foregroundColor: Colors.white,
+        child: const Icon(Icons.add),
       ),
+    );
+  }
+
+  Widget _buildRemindersSection(List<PatientReminderModel> reminders) {
+    if (reminders.isEmpty) {
+      return GlassCard(
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          children: [
+            Icon(Icons.notifications_none, color: AppTheme.textMuted),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Belum ada pengingat kontrol untuk pasien ini.',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      children: reminders.map((reminder) {
+        final isOverdue = reminder.isOverdue;
+        return GlassCard(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(
+                isOverdue ? Icons.warning_amber : Icons.alarm,
+                color: isOverdue ? Colors.orange : AppTheme.primaryColor,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      reminder.title,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${reminder.type} • ${reminder.scheduledAt.day}/${reminder.scheduledAt.month}/${reminder.scheduledAt.year} ${reminder.scheduledAt.hour.toString().padLeft(2, '0')}:${reminder.scheduledAt.minute.toString().padLeft(2, '0')}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
     );
   }
 }

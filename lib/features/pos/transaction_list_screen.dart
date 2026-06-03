@@ -109,7 +109,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                     children: [
                       pw.Expanded(
                         child: pw.Text(
-                          item.name,
+                          item.nameForReceipt,
                           style: const pw.TextStyle(fontSize: 9),
                         ),
                       ),
@@ -170,7 +170,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Menghubungkan ke Printer Thermal...'),
-        backgroundColor: Colors.teal,
+        backgroundColor: Color(0xFFD946EF),
       ),
     );
 

@@ -142,7 +142,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(primary: Colors.teal),
+            colorScheme: const ColorScheme.light(primary: Color(0xFFD946EF)),
           ),
           child: child!,
         );

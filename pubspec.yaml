@@ -40,6 +40,11 @@ dependencies:
   provider: ^6.1.5+1
   pdf: ^3.12.0
   printing: ^5.14.3
+  fl_chart: ^1.2.0
+  flutter_local_notifications: ^21.0.0
+  timezone: ^0.11.0
+  shared_preferences: ^2.5.5
+  crypto: ^3.0.7
 
 dev_dependencies:
   flutter_test:
