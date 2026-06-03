@@ -37,6 +37,7 @@ class TransactionModel {
   DateTime date;
   List<CartItem> items;
   double totalAmount;
+  String? paymentMethod;
   String? relatedMedicalRecordId;
   bool isRefunded; // BARU: Penanda apakah transaksi ini sudah dibatalkan/refund
 
@@ -45,6 +46,7 @@ class TransactionModel {
     required this.date,
     required this.items,
     required this.totalAmount,
+    this.paymentMethod,
     this.relatedMedicalRecordId,
     this.isRefunded = false, // Default-nya transaksi sah (belum direfund)
   });
@@ -55,6 +57,7 @@ class TransactionModel {
       date: data['date'] != null ? (data['date'] as dynamic).toDate() : DateTime.now(),
       items: (data['items'] as List<dynamic>? ?? []).map((i) => CartItem.fromMap(i)).toList(),
       totalAmount: (data['totalAmount'] ?? 0).toDouble(),
+      paymentMethod: data['paymentMethod'],
       relatedMedicalRecordId: data['relatedMedicalRecordId'],
       isRefunded: data['isRefunded'] ?? false, // Ambil dari Firestore
     );
@@ -65,6 +68,7 @@ class TransactionModel {
       'date': date,
       'items': items.map((i) => i.toMap()).toList(),
       'totalAmount': totalAmount,
+      'paymentMethod': paymentMethod,
       'relatedMedicalRecordId': relatedMedicalRecordId,
       'isRefunded': isRefunded, // Kirim ke Firestore
     };

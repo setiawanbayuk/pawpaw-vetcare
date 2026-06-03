@@ -93,6 +93,10 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                 style: const pw.TextStyle(fontSize: 8),
               ),
               pw.Text(
+                'Metode Bayar: ${tx.paymentMethod ?? '-'}',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.Text(
                 'ID: ${tx.id ?? "-"}',
                 style: const pw.TextStyle(fontSize: 8),
               ),
@@ -400,6 +404,29 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                     ],
                   ),
                 ],
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Metode Bayar:',
+                      style: TextStyle(fontSize: 11, color: Colors.grey),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tx.paymentMethod ?? '-',
+                        textAlign: TextAlign.right,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [

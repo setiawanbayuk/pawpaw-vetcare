@@ -90,7 +90,7 @@ class PosProvider extends ChangeNotifier {
   }
 
   // 3. Proses Pembayaran (Checkout)
-  Future<bool> checkout() async {
+  Future<bool> checkout(String paymentMethod) async {
     if (_cart.isEmpty) return false;
 
     try {
@@ -98,6 +98,7 @@ class PosProvider extends ChangeNotifier {
         date: DateTime.now(),
         items: _cart,
         totalAmount: totalAmount,
+        paymentMethod: paymentMethod,
         relatedMedicalRecordId: _activeMedicalRecordId,
       );
 

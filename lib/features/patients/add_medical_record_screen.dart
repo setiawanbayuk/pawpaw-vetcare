@@ -214,24 +214,25 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                 children: [
                   Expanded(
                     flex: 3,
-                    child: DropdownButtonFormField<InventoryModel>(
-                      decoration: InputDecoration(
-                        labelText: 'Pilih Obat',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                    child: GestureDetector(
+                      onTap: () => _showMedicinePicker(inventoryProvider.medicines),
+                      child: AbsorbPointer(
+                        child: TextFormField(
+                          decoration: InputDecoration(
+                            labelText: 'Pilih Obat',
+                            suffixIcon: const Icon(Icons.arrow_drop_down),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          controller: TextEditingController(
+                            text: _selectedMedicine == null
+                                ? ''
+                                : '${_selectedMedicine!.name} (Sisa: ${_selectedMedicine!.stock})',
+                          ),
+                          validator: (_) => null,
                         ),
                       ),
-                      value: _selectedMedicine,
-                      items: inventoryProvider.medicines
-                          .map(
-                            (med) => DropdownMenuItem(
-                              value: med,
-                              child: Text('${med.name} (Sisa: ${med.stock})'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) =>
-                          setState(() => _selectedMedicine = val),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -349,6 +350,70 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
       ),
       validator: (value) =>
           value == null || value.isEmpty ? '$label wajib diisi' : null,
+    );
+  }
+
+  void _showMedicinePicker(List<InventoryModel> medicines) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+            left: 16,
+            right: 16,
+            top: 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Pilih Obat',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: medicines.length,
+                  separatorBuilder: (_, __) => const Divider(height: 0),
+                  itemBuilder: (context, index) {
+                    final med = medicines[index];
+                    return ListTile(
+                      title: Text(med.name),
+                      subtitle: Text('Stok: ${med.stock}'),
+                      trailing: Text(
+                        'Rp ${med.sellingPrice.toStringAsFixed(0)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      onTap: () {
+                        setState(() {
+                          _selectedMedicine = med;
+                        });
+                        Navigator.pop(context);
+                      },
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
+          ),
+        );
+      },
     );
   }
 }

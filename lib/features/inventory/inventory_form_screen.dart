@@ -148,44 +148,11 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
               const SizedBox(height: 16),
 
               // Dropdown Kategori
-              DropdownButtonFormField<String>(
-                decoration: InputDecoration(
-                  labelText: 'Kategori Barang',
-                  prefixIcon: const Icon(Icons.category),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                value: _selectedCategory,
-                items: _categories
-                    .map(
-                      (cat) => DropdownMenuItem(value: cat, child: Text(cat)),
-                    )
-                    .toList(),
-                onChanged: (val) => setState(() => _selectedCategory = val),
-                validator: (val) => val == null ? 'Wajib pilih kategori' : null,
-              ),
+              _buildCategoryDropdown(),
               const SizedBox(height: 16),
 
               // Dropdown Satuan
-              DropdownButtonFormField<String>(
-                decoration: InputDecoration(
-                  labelText: 'Satuan Jual',
-                  prefixIcon: const Icon(Icons.ad_units),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                value: _selectedUnit,
-                items: _units
-                    .map(
-                      (unit) =>
-                          DropdownMenuItem(value: unit, child: Text(unit)),
-                    )
-                    .toList(),
-                onChanged: (val) => setState(() => _selectedUnit = val),
-                validator: (val) => val == null ? 'Wajib pilih satuan' : null,
-              ),
+              _buildUnitDropdown(),
               const SizedBox(height: 16),
 
               Row(
@@ -243,6 +210,158 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
       ),
       validator: (value) =>
           value == null || value.isEmpty ? '$label wajib diisi' : null,
+    );
+  }
+
+  Widget _buildCategoryDropdown() {
+    return GestureDetector(
+      onTap: () => _showCategoryPicker(),
+      child: AbsorbPointer(
+        child: TextFormField(
+          decoration: InputDecoration(
+            labelText: 'Kategori Barang',
+            prefixIcon: const Icon(Icons.category),
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          validator: (val) =>
+              _selectedCategory == null ? 'Wajib pilih kategori' : null,
+          controller: TextEditingController(
+            text: _selectedCategory ?? '',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUnitDropdown() {
+    return GestureDetector(
+      onTap: () => _showUnitPicker(),
+      child: AbsorbPointer(
+        child: TextFormField(
+          decoration: InputDecoration(
+            labelText: 'Satuan Jual',
+            prefixIcon: const Icon(Icons.ad_units),
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          validator: (val) =>
+              _selectedUnit == null ? 'Wajib pilih satuan' : null,
+          controller: TextEditingController(
+            text: _selectedUnit ?? '',
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showCategoryPicker() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Pilih Kategori',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _categories.length,
+                separatorBuilder: (_, __) => const Divider(height: 0),
+                itemBuilder: (context, index) {
+                  final category = _categories[index];
+                  return ListTile(
+                    title: Text(category),
+                    tileColor: _selectedCategory == category
+                        ? Colors.teal.withOpacity(0.1)
+                        : null,
+                    onTap: () {
+                      setState(() => _selectedCategory = category);
+                      Navigator.pop(context);
+                    },
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showUnitPicker() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Pilih Satuan',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _units.length,
+                separatorBuilder: (_, __) => const Divider(height: 0),
+                itemBuilder: (context, index) {
+                  final unit = _units[index];
+                  return ListTile(
+                    title: Text(unit),
+                    tileColor: _selectedUnit == unit
+                        ? Colors.teal.withOpacity(0.1)
+                        : null,
+                    onTap: () {
+                      setState(() => _selectedUnit = unit);
+                      Navigator.pop(context);
+                    },
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
     );
   }
 }

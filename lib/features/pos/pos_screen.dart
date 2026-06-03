@@ -22,6 +22,8 @@ class _PosScreenState extends State<PosScreen> {
 
   String _searchQuery = '';
   int _selectedTabIndex = 0;
+  String _selectedPaymentType = 'Tunai';
+  final List<String> _paymentTypes = ['Tunai', 'QR', 'Transfer'];
 
   @override
   void initState() {
@@ -282,6 +284,31 @@ class _PosScreenState extends State<PosScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    decoration: InputDecoration(
+                      labelText: 'Metode Pembayaran',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    value: _selectedPaymentType,
+                    items: _paymentTypes
+                        .map(
+                          (type) => DropdownMenuItem(
+                            value: type,
+                            child: Text(type),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() {
+                          _selectedPaymentType = value;
+                        });
+                      }
+                    },
+                  ),
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
@@ -304,7 +331,7 @@ class _PosScreenState extends State<PosScreen> {
                                 },
                               );
 
-                              final success = await posProvider.checkout();
+                              final success = await posProvider.checkout(_selectedPaymentType);
 
                               if (!bottomSheetContext.mounted) return;
 
@@ -445,13 +472,9 @@ class _PosScreenState extends State<PosScreen> {
               );
             },
             leading: CircleAvatar(
-              backgroundColor: isLowStock
-                  ? Colors.red.shade200
-                  : AppTheme.primaryColor.withOpacity(0.18),
+              backgroundColor: _getCategoryColor(item.category),
               child: Icon(
-                item.category == 'Jasa'
-                    ? Icons.medical_services
-                    : Icons.inventory_2,
+                _getCategoryIcon(item.category),
                 color: Colors.white,
               ),
             ),
@@ -482,6 +505,36 @@ class _PosScreenState extends State<PosScreen> {
         );
       },
     );
+  }
+
+  IconData _getCategoryIcon(String category) {
+    switch (category) {
+      case 'Obat':
+        return Icons.medication;
+      case 'Makanan':
+        return Icons.fastfood;
+      case 'Aksesoris':
+        return Icons.toys;
+      case 'Jasa':
+        return Icons.medical_services;
+      default:
+        return Icons.category;
+    }
+  }
+
+  Color _getCategoryColor(String category) {
+    switch (category) {
+      case 'Obat':
+        return Colors.teal;
+      case 'Makanan':
+        return Colors.orange;
+      case 'Aksesoris':
+        return Colors.purple;
+      case 'Jasa':
+        return Colors.blue;
+      default:
+        return AppTheme.primaryColor.withOpacity(0.18);
+    }
   }
 
   @override
