@@ -13,7 +13,9 @@ import '../../models/medical_record_model.dart';
 import '../../models/inventory_model.dart';
 
 class PosScreen extends StatefulWidget {
-  const PosScreen({super.key});
+  final bool embedInHub;
+
+  const PosScreen({super.key, this.embedInHub = false});
 
   @override
   State<PosScreen> createState() => _PosScreenState();
@@ -702,10 +704,7 @@ class _PosScreenState extends State<PosScreen> {
       inventoryItems.where((i) => i.category == 'Lainnya').toList(),
     );
 
-    return Scaffold(
-      extendBody: true,
-      backgroundColor: AppTheme.backgroundColor,
-      body: Stack(
+    final body = Stack(
         children: [
           Container(
             decoration: BoxDecoration(gradient: AppTheme.backgroundGradient),
@@ -716,35 +715,36 @@ class _PosScreenState extends State<PosScreen> {
                   padding: const EdgeInsets.all(12),
                   child: Column(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Kasir & Petshop',
-                                    style: TextStyle(
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.bold,
+                      if (!widget.embedInHub)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Kasir & Petshop',
+                                      style: TextStyle(
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Proses transaksi penjualan',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: AppTheme.textMuted,
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Proses transaksi penjualan',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: AppTheme.textMuted,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            if (isDokter) ...[
+                              if (isDokter) ...[
                               const SizedBox(width: 12),
                               SizedBox(
                                 height: 50,
@@ -767,10 +767,38 @@ class _PosScreenState extends State<PosScreen> {
                                   ),
                                 ),
                               ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
+                      if (widget.embedInHub && isDokter)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: SizedBox(
+                              height: 44,
+                              child: ElevatedButton.icon(
+                                onPressed: () {
+                                  _showUnpaidMedicalRecords(
+                                    context,
+                                    posProvider,
+                                    invProvider,
+                                  );
+                                },
+                                icon: const Icon(Icons.receipt_long, size: 18),
+                                label: const Text('Tarik Tagihan'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primaryColor,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
                         child: SingleChildScrollView(
@@ -847,62 +875,69 @@ class _PosScreenState extends State<PosScreen> {
                   ),
                 ),
         ],
-      ),
-      bottomNavigationBar: ClipRRect(
-        child: GlassContainer(
-          margin: EdgeInsets.zero,
-          padding: const EdgeInsets.all(18),
-          color: AppTheme.glassSurface,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(28),
-            topRight: Radius.circular(28),
-          ),
-          child: SafeArea(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total (${posProvider.cart.length} Item)',
-                        style: const TextStyle(color: AppTheme.textSecondary),
+      );
+
+    final cartBar = ClipRRect(
+      child: GlassContainer(
+        margin: EdgeInsets.zero,
+        padding: const EdgeInsets.all(18),
+        color: AppTheme.glassSurface,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(28),
+          topRight: Radius.circular(28),
+        ),
+        child: SafeArea(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total (${posProvider.cart.length} Item)',
+                      style: const TextStyle(color: AppTheme.textSecondary),
+                    ),
+                    Text(
+                      formatRupiah(posProvider.totalAmount),
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryColor,
                       ),
-                      Text(
-                        formatRupiah(posProvider.totalAmount),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryColor,
-                        ),
-                      ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: () {
+                  _showCartDialog(context, posProvider, invProvider);
+                },
+                icon: const Icon(Icons.shopping_cart),
+                label: const Text('Detail'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryColor,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
                   ),
                 ),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    _showCartDialog(context, posProvider, invProvider);
-                  },
-                  icon: const Icon(Icons.shopping_cart),
-                  label: const Text('Detail'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22,
-                      vertical: 16,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+
+    return Scaffold(
+      extendBody: true,
+      backgroundColor: AppTheme.backgroundColor,
+      body: body,
+      bottomNavigationBar: cartBar,
     );
   }
 }

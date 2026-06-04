@@ -4,8 +4,11 @@ import 'package:provider/provider.dart';
 import '../../core/formatters.dart';
 import '../../core/glass_widgets.dart';
 import '../../core/theme.dart';
+import '../auth/auth_provider.dart';
 import '../inventory/inventory_provider.dart';
 import '../patients/pet_provider.dart';
+import '../reminders/notification_list_screen.dart';
+import '../reminders/reminder_provider.dart';
 import 'dashboard_provider.dart';
 import 'revenue_chart_widget.dart';
 
@@ -24,11 +27,63 @@ class _DashboardScreenState extends State<DashboardScreen> {
       Provider.of<PetProvider>(context, listen: false).fetchData();
       Provider.of<InventoryProvider>(context, listen: false).fetchItems();
       Provider.of<DashboardProvider>(context, listen: false).fetchTransactions();
+      Provider.of<ReminderProvider>(context, listen: false)
+          .loadNotificationHistory();
     });
+  }
+
+  Widget _buildNotificationBell(BuildContext context) {
+    final unread =
+        Provider.of<ReminderProvider>(context).unreadNotificationCount;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          tooltip: 'Notifikasi',
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const NotificationListScreen(),
+              ),
+            );
+          },
+          icon: const Icon(Icons.notifications_outlined),
+          style: IconButton.styleFrom(
+            backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.15),
+            foregroundColor: AppTheme.primaryColor,
+          ),
+        ),
+        if (unread > 0)
+          Positioned(
+            right: 6,
+            top: 6,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle,
+              ),
+              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+              child: Text(
+                unread > 99 ? '99+' : '$unread',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = Provider.of<AuthProvider>(context);
     final petProvider = Provider.of<PetProvider>(context);
     final inventoryProvider = Provider.of<InventoryProvider>(context);
     final dashboardProvider = Provider.of<DashboardProvider>(context);
@@ -47,6 +102,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           await petProvider.fetchData();
           await inventoryProvider.fetchItems();
           await dashboardProvider.fetchTransactions();
+          await Provider.of<ReminderProvider>(context, listen: false)
+              .loadNotificationHistory();
         },
         child: Stack(
           children: [
@@ -64,24 +121,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   // Header title
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
-                    child: Column(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text(
-                          'Dashboard',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: const [
+                              Text(
+                                'Dashboard',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Pantau performa klinik Anda',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textMuted,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Pantau performa klinik Anda',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
+                        if (auth.currentUser?.isDokter ?? false)
+                          _buildNotificationBell(context),
                       ],
                     ),
                   ),

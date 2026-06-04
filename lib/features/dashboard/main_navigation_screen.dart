@@ -6,11 +6,9 @@ import '../../models/user_model.dart';
 import '../auth/auth_provider.dart';
 import '../inventory/inventory_list_screen.dart';
 import '../inventory/inventory_provider.dart';
-import '../patients/patient_list_screen.dart';
+import '../patients/patient_hub_screen.dart';
 import '../patients/pet_provider.dart';
-import '../pos/pos_screen.dart';
-import '../pos/transaction_list_screen.dart';
-import '../reminders/reminder_list_screen.dart';
+import '../pos/pos_hub_screen.dart';
 import '../reminders/reminder_provider.dart';
 import 'dashboard_screen.dart';
 
@@ -48,12 +46,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       canAccess: _alwaysAllowed,
     ),
     _NavItem(
-      screen: PatientListScreen(),
+      screen: PatientHubScreen(),
       destination: NavigationDestination(
         icon: Icon(Icons.pets_outlined),
         selectedIcon: Icon(Icons.pets),
         label: 'Pasien',
-        tooltip: 'Daftar Pasien',
+        tooltip: 'Pasien & Pengingat',
       ),
       canAccess: _dokterOnly,
     ),
@@ -68,34 +66,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       canAccess: _alwaysAllowed,
     ),
     _NavItem(
-      screen: PosScreen(),
+      screen: PosHubScreen(),
       destination: NavigationDestination(
         icon: Icon(Icons.point_of_sale_outlined),
         selectedIcon: Icon(Icons.point_of_sale),
         label: 'Kasir',
-        tooltip: 'POS/Kasir',
+        tooltip: 'Kasir & Riwayat',
       ),
       canAccess: _alwaysAllowed,
-    ),
-    _NavItem(
-      screen: TransactionListScreen(),
-      destination: NavigationDestination(
-        icon: Icon(Icons.history_outlined),
-        selectedIcon: Icon(Icons.history),
-        label: 'Riwayat',
-        tooltip: 'Riwayat Transaksi',
-      ),
-      canAccess: _alwaysAllowed,
-    ),
-    _NavItem(
-      screen: ReminderListScreen(),
-      destination: NavigationDestination(
-        icon: Icon(Icons.notifications_outlined),
-        selectedIcon: Icon(Icons.notifications),
-        label: 'Pengingat',
-        tooltip: 'Pengingat Pasien',
-      ),
-      canAccess: _dokterOnly,
     ),
   ];
 

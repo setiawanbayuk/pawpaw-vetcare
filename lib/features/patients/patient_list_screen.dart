@@ -10,7 +10,9 @@ import 'pet_detail_screen.dart';
 import 'pet_provider.dart';
 
 class PatientListScreen extends StatefulWidget {
-  const PatientListScreen({super.key});
+  final bool embedInHub;
+
+  const PatientListScreen({super.key, this.embedInHub = false});
 
   @override
   State<PatientListScreen> createState() => _PatientListScreenState();
@@ -72,9 +74,7 @@ class _PatientListScreenState extends State<PatientListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: Stack(
+    final body = Stack(
         children: [
           Container(
             decoration: const BoxDecoration(
@@ -356,7 +356,13 @@ class _PatientListScreenState extends State<PatientListScreen> {
             },
           ),
         ],
-      ),
+      );
+
+    if (widget.embedInHub) return body;
+
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
+      body: body,
       floatingActionButton: FloatingActionButton(
         onPressed: () {
           Navigator.push(

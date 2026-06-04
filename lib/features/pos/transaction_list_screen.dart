@@ -12,7 +12,9 @@ import '../../models/transaction_model.dart';
 import 'pos_provider.dart';
 
 class TransactionListScreen extends StatefulWidget {
-  const TransactionListScreen({super.key});
+  final bool embedInHub;
+
+  const TransactionListScreen({super.key, this.embedInHub = false});
 
   @override
   State<TransactionListScreen> createState() => _TransactionListScreenState();
@@ -461,9 +463,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
   Widget build(BuildContext context) {
     final posProvider = Provider.of<PosProvider>(context, listen: false);
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: Stack(
+    final body = Stack(
         children: [
           Container(
             decoration: BoxDecoration(gradient: AppTheme.backgroundGradient),
@@ -473,29 +473,30 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Riwayat Transaksi',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
+                if (!widget.embedInHub)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Riwayat Transaksi',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Lihat semua riwayat transaksi penjualan',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.textMuted,
+                        const SizedBox(height: 4),
+                        Text(
+                          'Lihat semua riwayat transaksi penjualan',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textMuted,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
                 GlassCard(
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.symmetric(
@@ -652,7 +653,13 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
             ),
           ),
         ],
-      ),
+      );
+
+    if (widget.embedInHub) return body;
+
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
+      body: body,
     );
   }
 }

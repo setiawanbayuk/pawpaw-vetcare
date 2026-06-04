@@ -11,31 +11,21 @@ import 'add_reminder_screen.dart';
 import 'reminder_provider.dart';
 
 class ReminderListScreen extends StatefulWidget {
-  const ReminderListScreen({super.key});
+  final bool embedInHub;
+
+  const ReminderListScreen({super.key, this.embedInHub = false});
 
   @override
   State<ReminderListScreen> createState() => _ReminderListScreenState();
 }
 
-class _ReminderListScreenState extends State<ReminderListScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
+class _ReminderListScreenState extends State<ReminderListScreen> {
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<ReminderProvider>(context, listen: false).fetchReminders();
-      Provider.of<ReminderProvider>(context, listen: false)
-          .loadNotificationHistory();
     });
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
   }
 
   String _formatDateTime(DateTime date) {
@@ -49,88 +39,54 @@ class _ReminderListScreenState extends State<ReminderListScreen>
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<ReminderProvider>(context);
-    final unread = provider.unreadNotificationCount;
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: Stack(
-        children: [
-          Container(
-            decoration: const BoxDecoration(gradient: AppTheme.backgroundGradient),
+    final body = Stack(
+      children: [
+        Container(
+          decoration: const BoxDecoration(
+            gradient: AppTheme.backgroundGradient,
           ),
-          SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+        ),
+        SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!widget.embedInHub)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
+                    children: const [
+                      Text(
                         'Pengingat Pasien',
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Kelola jadwal kontrol & notifikasi lokal',
-                        style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                      ),
-                      const SizedBox(height: 16),
-                      TabBar(
-                        controller: _tabController,
-                        indicatorColor: AppTheme.primaryColor,
-                        labelColor: Colors.white,
-                        unselectedLabelColor: AppTheme.textSecondary,
-                        tabs: [
-                          const Tab(text: 'Jadwal'),
-                          Tab(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text('Notifikasi'),
-                                if (unread > 0) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.red,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      '$unread',
-                                      style: const TextStyle(fontSize: 11),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
+                      SizedBox(height: 4),
+                      Text(
+                        'Kelola jadwal kontrol pasien',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textMuted,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildReminderTab(provider),
-                      _buildNotificationTab(provider),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              Expanded(child: _buildReminderTab(provider)),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+
+    if (widget.embedInHub) return body;
+
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
+      body: body,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           Navigator.push(
@@ -161,7 +117,11 @@ class _ReminderListScreenState extends State<ReminderListScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.notifications_none, size: 48, color: AppTheme.textMuted),
+              Icon(
+                Icons.notifications_none,
+                size: 48,
+                color: AppTheme.textMuted,
+              ),
               const SizedBox(height: 16),
               const Text(
                 'Belum ada pengingat dijadwalkan',
@@ -292,114 +252,6 @@ class _ReminderListScreenState extends State<ReminderListScreen>
     );
   }
 
-  Widget _buildNotificationTab(ReminderProvider provider) {
-    final history = provider.notificationHistory;
-
-    if (history.isEmpty) {
-      return Center(
-        child: GlassCard(
-          margin: const EdgeInsets.all(24),
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.inbox_outlined, size: 48, color: AppTheme.textMuted),
-              const SizedBox(height: 16),
-              const Text(
-                'Belum ada notifikasi masuk',
-                style: TextStyle(fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Notifikasi pengingat yang sudah muncul akan tampil di sini',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        if (provider.unreadNotificationCount > 0)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: provider.markAllNotificationsAsRead,
-                child: const Text('Tandai semua dibaca'),
-              ),
-            ),
-          ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: provider.loadNotificationHistory,
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: history.length,
-              itemBuilder: (context, index) {
-                final item = history[index];
-                return GlassCard(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: item.isRead
-                          ? Colors.grey.withValues(alpha: 0.2)
-                          : AppTheme.primaryColor.withValues(alpha: 0.2),
-                      child: Icon(
-                        item.isRead
-                            ? Icons.notifications_none
-                            : Icons.notifications_active,
-                        color: item.isRead
-                            ? AppTheme.textMuted
-                            : AppTheme.primaryColor,
-                      ),
-                    ),
-                    title: Text(
-                      item.title,
-                      style: TextStyle(
-                        fontWeight:
-                            item.isRead ? FontWeight.normal : FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 4),
-                        Text(item.body),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${item.petName} • ${_formatDateTime(item.receivedAt)}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                    onTap: () async {
-                      if (!item.isRead) {
-                        await provider.markNotificationAsRead(item.id);
-                      }
-                      if (item.petId.isNotEmpty) {
-                        _openPetDetail(item.petId);
-                      }
-                    },
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   void _openPetDetail(String petId) {
     final petProvider = Provider.of<PetProvider>(context, listen: false);
     PetModel? pet;
@@ -416,10 +268,9 @@ class _ReminderListScreenState extends State<ReminderListScreen>
       return;
     }
 
-    final selectedPet = pet;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => PetDetailScreen(pet: selectedPet)),
+      MaterialPageRoute(builder: (_) => PetDetailScreen(pet: pet!)),
     );
   }
 
@@ -433,7 +284,10 @@ class _ReminderListScreenState extends State<ReminderListScreen>
         title: const Text('Tandai Selesai?'),
         content: Text('Pengingat "${reminder.title}" akan diarsipkan.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
           TextButton(
             onPressed: () async {
               Navigator.pop(ctx);
@@ -454,9 +308,14 @@ class _ReminderListScreenState extends State<ReminderListScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Pengingat?'),
-        content: const Text('Pengingat dan notifikasi terjadwal akan dibatalkan.'),
+        content: const Text(
+          'Pengingat dan notifikasi terjadwal akan dibatalkan.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
           TextButton(
             onPressed: () async {
               Navigator.pop(ctx);
