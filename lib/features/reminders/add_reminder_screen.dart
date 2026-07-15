@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/form_selector.dart';
 import '../../core/glass_widgets.dart';
 import '../../core/theme.dart';
 import '../../models/pet_model.dart';
@@ -27,7 +28,7 @@ class _AddReminderScreenState extends State<AddReminderScreen> {
   DateTime _scheduledDate = DateTime.now().add(const Duration(days: 1));
   TimeOfDay _scheduledTime = const TimeOfDay(hour: 9, minute: 0);
 
-  final _types = ['Kontrol', 'Vaksin', 'Obat', 'Grooming', 'Lainnya'];
+  static const _types = ['Kontrol', 'Vaksin', 'Obat', 'Grooming', 'Lainnya'];
 
   @override
   void initState() {
@@ -46,6 +47,39 @@ class _AddReminderScreenState extends State<AddReminderScreen> {
     _titleController.dispose();
     _messageController.dispose();
     super.dispose();
+  }
+
+  Future<PetModel?> _selectPet(PetProvider petProvider) {
+    return showSelectorBottomSheet<PetModel>(
+      context: context,
+      searchHint: 'Cari nama hewan, spesies, atau pemilik...',
+      items: petProvider.pets,
+      labelBuilder: (pet) => pet.petName,
+      subtitleBuilder: (pet) {
+        final ownerName = petProvider.getOwnerName(pet.ownerId);
+        return '$ownerName • ${pet.species}';
+      },
+      filter: (pet, query) {
+        final ownerName = petProvider.getOwnerName(pet.ownerId).toLowerCase();
+        return pet.petName.toLowerCase().contains(query) ||
+            pet.species.toLowerCase().contains(query) ||
+            ownerName.contains(query);
+      },
+    );
+  }
+
+  Future<String?> _selectType() {
+    return showSelectorBottomSheet<String>(
+      context: context,
+      searchHint: 'Cari jenis pengingat...',
+      items: _types,
+      labelBuilder: (type) => type,
+    );
+  }
+
+  void _applyPetDefaults(PetModel pet) {
+    _titleController.text = 'Kontrol ${pet.petName}';
+    _messageController.text = 'Jadwal kontrol untuk ${pet.petName}';
   }
 
   Future<void> _pickDate() async {
@@ -156,33 +190,31 @@ class _AddReminderScreenState extends State<AddReminderScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (widget.preselectedPet == null) ...[
-                    GlassCard(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: DropdownButtonFormField<PetModel>(
-                        value: _selectedPet,
-                        decoration: const InputDecoration(
-                          labelText: 'Pilih Pasien',
-                          border: InputBorder.none,
-                        ),
-                        items: petProvider.pets.map((pet) {
-                          return DropdownMenuItem(
-                            value: pet,
-                            child: Text('${pet.petName} (${pet.species})'),
-                          );
-                        }).toList(),
-                        onChanged: (pet) {
-                          setState(() {
-                            _selectedPet = pet;
-                            if (pet != null) {
-                              _titleController.text = 'Kontrol ${pet.petName}';
-                              _messageController.text =
-                                  'Jadwal kontrol untuk ${pet.petName}';
-                            }
-                          });
-                        },
-                        validator: (val) =>
-                            val == null ? 'Pasien wajib dipilih' : null,
-                      ),
+                    SelectorFormField<PetModel>(
+                      label: 'Pilih Pasien',
+                      prefixIcon: Icons.pets,
+                      placeholder: 'Ketuk untuk memilih pasien',
+                      initialValue: _selectedPet,
+                      validator: (val) => val == null ? 'Pasien wajib dipilih' : null,
+                      displayBuilder: (pet) => '${pet.petName} (${pet.species})',
+                      onSelect: () => _selectPet(petProvider),
+                      onChanged: (pet) {
+                        setState(() {
+                          _selectedPet = pet;
+                          _applyPetDefaults(pet);
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                  ] else ...[
+                    SelectorFormField<PetModel>(
+                      label: 'Pasien',
+                      prefixIcon: Icons.pets,
+                      placeholder: widget.preselectedPet!.petName,
+                      initialValue: widget.preselectedPet,
+                      displayBuilder: (pet) => '${pet.petName} (${pet.species})',
+                      onSelect: () async => widget.preselectedPet,
+                      enabled: false,
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -213,20 +245,14 @@ class _AddReminderScreenState extends State<AddReminderScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  GlassCard(
-                    child: DropdownButtonFormField<String>(
-                      value: _selectedType,
-                      decoration: const InputDecoration(
-                        labelText: 'Jenis Pengingat',
-                        prefixIcon: Icon(Icons.category_outlined),
-                      ),
-                      items: _types
-                          .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) setState(() => _selectedType = val);
-                      },
-                    ),
+                  SelectorFormField<String>(
+                    label: 'Jenis Pengingat',
+                    prefixIcon: Icons.category_outlined,
+                    placeholder: 'Ketuk untuk memilih jenis pengingat',
+                    initialValue: _selectedType,
+                    displayBuilder: (type) => type,
+                    onSelect: _selectType,
+                    onChanged: (type) => setState(() => _selectedType = type),
                   ),
                   const SizedBox(height: 16),
                   Row(

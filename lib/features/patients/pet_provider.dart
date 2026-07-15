@@ -13,39 +13,42 @@ class PetProvider extends ChangeNotifier {
 
   List<OwnerModel> _owners = [];
   List<OwnerModel> get owners => _owners;
-  // --- BAGIAN REKAM MEDIS ---
 
   List<MedicalRecordModel> _medicalRecords = [];
   List<MedicalRecordModel> get medicalRecords => _medicalRecords;
 
-  bool _isLoading = false;
-  bool get isLoading => _isLoading;
+  List<MedicalRecordModel> _todaysCases = [];
+  List<MedicalRecordModel> get todaysCases => _todaysCases;
 
-  // 1. Mengambil data Pemilik dan Hewan sekaligus
-  // 1. Mengambil data Pemilik dan Hewan sekaligus secara PARALEL
-  Future<void> fetchData() async {
+  bool _isLoading = false;
+  bool _isLoadingMedicalRecords = false;
+  bool _isLoadingTodaysCases = false;
+  bool _hasLoaded = false;
+
+  bool get isLoading => _isLoading;
+  bool get isLoadingMedicalRecords => _isLoadingMedicalRecords;
+  bool get isLoadingTodaysCases => _isLoadingTodaysCases;
+
+  Future<void> fetchData({bool force = false}) async {
+    if (_isLoading) return;
+    if (_hasLoaded && !force) return;
+
     _isLoading = true;
     notifyListeners();
 
     try {
-      // Future.wait akan menjalankan kedua perintah ini secara bersamaan
-      // Ini akan memangkas waktu loading secara drastis
       final results = await Future.wait([
         _firestore.collection('owners').get(),
         _firestore.collection('pets').get(),
       ]);
 
-      // results[0] adalah hasil dari 'owners'
-      final ownerSnap = results[0];
-      // results[1] adalah hasil dari 'pets'
-      final petSnap = results[1];
-
-      _owners = ownerSnap.docs
+      _owners = results[0].docs
           .map((doc) => OwnerModel.fromMap(doc.data(), doc.id))
           .toList();
-      _pets = petSnap.docs
+      _pets = results[1].docs
           .map((doc) => PetModel.fromMap(doc.data(), doc.id))
           .toList();
+      _hasLoaded = true;
     } catch (e) {
       debugPrint("Gagal mengambil data: $e");
     }
@@ -54,8 +57,7 @@ class PetProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // 2. Fungsi menambah Pemilik Baru (Mengembalikan ID Pemilik)
-  Future<String?> addOwner(OwnerModel owner) async {
+  Future<String> addOwner(OwnerModel owner) async {
     try {
       final id = await DocumentIdService.instance
           .generate(OwnerModel.collection);
@@ -63,20 +65,46 @@ class PetProvider extends ChangeNotifier {
           .collection(OwnerModel.collection)
           .doc(id)
           .set(owner.toMap());
+      _owners.add(OwnerModel(
+        id: id,
+        name: owner.name,
+        phone: owner.phone,
+        address: owner.address,
+      ));
+      notifyListeners();
       return id;
     } catch (e) {
       debugPrint("Gagal menambah pemilik: $e");
-      return null;
+      rethrow;
     }
   }
 
-  // 3. Fungsi menambah Hewan
+  Future<bool> deleteOwner(String ownerId) async {
+    try {
+      await _firestore.collection(OwnerModel.collection).doc(ownerId).delete();
+      _owners.removeWhere((owner) => owner.id == ownerId);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('Gagal menghapus pemilik: $e');
+      return false;
+    }
+  }
+
   Future<bool> addPet(PetModel pet) async {
     try {
       final id =
           await DocumentIdService.instance.generate(PetModel.collection);
       await _firestore.collection(PetModel.collection).doc(id).set(pet.toMap());
-      await fetchData(); // Refresh data setelah berhasil
+      _pets.add(PetModel(
+        id: id,
+        ownerId: pet.ownerId,
+        petName: pet.petName,
+        species: pet.species,
+        gender: pet.gender,
+        birthDate: pet.birthDate,
+      ));
+      notifyListeners();
       return true;
     } catch (e) {
       debugPrint("Gagal menambah hewan: $e");
@@ -84,7 +112,6 @@ class PetProvider extends ChangeNotifier {
     }
   }
 
-  // 4. Fungsi bantuan untuk mencari nama pemilik berdasarkan ID
   String getOwnerName(String ownerId) {
     try {
       return _owners.firstWhere((owner) => owner.id == ownerId).name;
@@ -93,13 +120,102 @@ class PetProvider extends ChangeNotifier {
     }
   }
 
-  // Fungsi untuk mengambil riwayat medis berdasarkan ID Peliharaan
-  Future<void> fetchMedicalRecords(String petId) async {
-    _isLoading = true;
+  PetModel? getPetById(String petId) {
+    try {
+      return _pets.firstWhere((pet) => pet.id == petId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> fetchTodaysCases({bool force = false}) async {
+    if (_isLoadingTodaysCases) return;
+
+    _isLoadingTodaysCases = true;
     notifyListeners();
 
     try {
-      // Mencari rekam medis yang 'petId'-nya cocok dengan hewan yang sedang dibuka
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day);
+      final end = start.add(const Duration(days: 1));
+
+      final snapshot = await _firestore
+          .collection('medical_records')
+          .where('checkupDate', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
+          .where('checkupDate', isLessThan: Timestamp.fromDate(end))
+          .get();
+
+      _todaysCases = snapshot.docs
+          .map((doc) => MedicalRecordModel.fromMap(doc.data(), doc.id))
+          .where((record) => !record.isVoid)
+          .toList()
+        ..sort((a, b) => b.checkupDate.compareTo(a.checkupDate));
+
+      await _ensurePetsLoadedForCases(_todaysCases);
+    } catch (e) {
+      debugPrint('Gagal mengambil kasus hari ini: $e');
+    }
+
+    _isLoadingTodaysCases = false;
+    notifyListeners();
+  }
+
+  Future<void> _ensurePetsLoadedForCases(List<MedicalRecordModel> cases) async {
+    final missingPetIds = cases
+        .map((record) => record.petId)
+        .where((id) => id.isNotEmpty && getPetById(id) == null)
+        .toSet();
+
+    if (missingPetIds.isEmpty) return;
+
+    final snapshots = await Future.wait(
+      missingPetIds.map((id) => _firestore.collection('pets').doc(id).get()),
+    );
+
+    for (final doc in snapshots) {
+      if (!doc.exists) continue;
+      final pet = PetModel.fromMap(doc.data()!, doc.id);
+      _pets.add(pet);
+
+      final ownerLoaded = _owners.any((owner) => owner.id == pet.ownerId);
+      if (!ownerLoaded && pet.ownerId.isNotEmpty) {
+        final ownerDoc =
+            await _firestore.collection('owners').doc(pet.ownerId).get();
+        if (ownerDoc.exists) {
+          _owners.add(OwnerModel.fromMap(ownerDoc.data()!, ownerDoc.id));
+        }
+      }
+    }
+  }
+
+  /// Ambil info pasien dari cache lokal (tanpa query Firestore).
+  Map<String, String> getPatientOwnerInfo(String petId) {
+    if (petId.isEmpty) {
+      return {'petName': 'Unknown', 'ownerName': 'Unknown'};
+    }
+    try {
+      final pet = _pets.firstWhere((p) => p.id == petId);
+      return {
+        'petName': pet.petName,
+        'ownerName': getOwnerName(pet.ownerId),
+      };
+    } catch (_) {
+      return {'petName': 'Unknown', 'ownerName': 'Unknown'};
+    }
+  }
+
+  Future<void> fetchMedicalRecords(String petId, {bool force = false}) async {
+    if (_isLoadingMedicalRecords) return;
+    if (!force &&
+        _medicalRecords.isNotEmpty &&
+        _medicalRecords.first.petId == petId) {
+      return;
+    }
+
+    _isLoadingMedicalRecords = true;
+    notifyListeners();
+
+    try {
       final snapshot = await _firestore
           .collection('medical_records')
           .where('petId', isEqualTo: petId)
@@ -109,19 +225,31 @@ class PetProvider extends ChangeNotifier {
           .map((doc) => MedicalRecordModel.fromMap(doc.data(), doc.id))
           .toList();
 
-      // Mengurutkan data di dalam aplikasi agar yang terbaru (tanggalnya) muncul di atas
       _medicalRecords.sort((a, b) => b.checkupDate.compareTo(a.checkupDate));
     } catch (e) {
       debugPrint("Gagal mengambil rekam medis: $e");
     }
 
-    _isLoading = false;
+    _isLoadingMedicalRecords = false;
     notifyListeners();
   }
 
-  // Fungsi untuk menyimpan Rekam Medis baru
   Future<bool> addMedicalRecord(MedicalRecordModel record) async {
     try {
+      for (final med in record.prescribedMedicines) {
+        final invRef = _firestore.collection('inventory').doc(med.medicineId);
+        final snapshot = await invRef.get();
+        if (!snapshot.exists) {
+          throw Exception('Obat ${med.name} tidak ditemukan di gudang');
+        }
+        final currentStock = (snapshot.data()?['stock'] ?? 0).toInt();
+        if (currentStock < med.qty) {
+          throw Exception(
+            'Stok ${med.name} tidak mencukupi (sisa: $currentStock)',
+          );
+        }
+      }
+
       final id = await DocumentIdService.instance
           .generate(MedicalRecordModel.collection);
       await _firestore
@@ -130,27 +258,28 @@ class PetProvider extends ChangeNotifier {
           .set(record.toMap());
       record.id = id;
 
-      // POTONG STOK BANYAK OBAT
-      for (var med in record.prescribedMedicines) {
+      for (final med in record.prescribedMedicines) {
         final invRef = _firestore.collection('inventory').doc(med.medicineId);
         await _firestore.runTransaction((transaction) async {
           final snapshot = await transaction.get(invRef);
-          if (snapshot.exists) {
-            int currentStock = (snapshot.data()?['stock'] ?? 0).toInt();
-            transaction.update(invRef, {'stock': currentStock - med.qty});
+          if (!snapshot.exists) return;
+          final currentStock = (snapshot.data()?['stock'] ?? 0).toInt();
+          if (currentStock < med.qty) {
+            throw Exception('Stok ${med.name} tidak mencukupi');
           }
+          transaction.update(invRef, {'stock': currentStock - med.qty});
         });
       }
 
-      await fetchMedicalRecords(record.petId);
+      await fetchMedicalRecords(record.petId, force: true);
+      await fetchTodaysCases(force: true);
       return true;
     } catch (e) {
-      debugPrint("Error Add: $e");
+      debugPrint('Error Add: $e');
       return false;
     }
   }
 
-  // Mengambil objek Owner lengkap berdasarkan ID
   OwnerModel? getOwnerById(String ownerId) {
     try {
       return _owners.firstWhere((owner) => owner.id == ownerId);
@@ -159,10 +288,14 @@ class PetProvider extends ChangeNotifier {
     }
   }
 
-  // Fungsi Update Data Pemilik
   Future<bool> updateOwner(OwnerModel owner) async {
     try {
       await _firestore.collection('owners').doc(owner.id).update(owner.toMap());
+      final index = _owners.indexWhere((o) => o.id == owner.id);
+      if (index >= 0) {
+        _owners[index] = owner;
+        notifyListeners();
+      }
       return true;
     } catch (e) {
       debugPrint("Gagal update pemilik: $e");
@@ -170,11 +303,14 @@ class PetProvider extends ChangeNotifier {
     }
   }
 
-  // Fungsi Update Data Hewan
   Future<bool> updatePet(PetModel pet) async {
     try {
       await _firestore.collection('pets').doc(pet.id).update(pet.toMap());
-      await fetchData(); // Refresh data utama agar perubahan langsung terlihat di list
+      final index = _pets.indexWhere((p) => p.id == pet.id);
+      if (index >= 0) {
+        _pets[index] = pet;
+        notifyListeners();
+      }
       return true;
     } catch (e) {
       debugPrint("Gagal update hewan: $e");
@@ -182,54 +318,77 @@ class PetProvider extends ChangeNotifier {
     }
   }
 
-  // Fungsi Update Rekam Medis
   Future<bool> updateMedicalRecord(
     MedicalRecordModel oldRecord,
     MedicalRecordModel newRecord,
   ) async {
     try {
-      // CARA PALING AMAN:
-      // 1. Kembalikan semua stok obat LAMA ke gudang
-      for (var oldMed in oldRecord.prescribedMedicines) {
+      if (oldRecord.isPaid || oldRecord.isVoid) return false;
+
+      for (final newMed in newRecord.prescribedMedicines) {
+        var oldQty = 0;
+        for (final oldMed in oldRecord.prescribedMedicines) {
+          if (oldMed.medicineId == newMed.medicineId) {
+            oldQty = oldMed.qty;
+            break;
+          }
+        }
+        final netNeeded = newMed.qty - oldQty;
+        if (netNeeded <= 0) continue;
+
+        final snap =
+            await _firestore.collection('inventory').doc(newMed.medicineId).get();
+        if (!snap.exists) {
+          throw Exception('Obat ${newMed.name} tidak ditemukan di gudang');
+        }
+        final currentStock = (snap.data()?['stock'] ?? 0).toInt();
+        if (currentStock < netNeeded) {
+          throw Exception(
+            'Stok ${newMed.name} tidak mencukupi (sisa: $currentStock)',
+          );
+        }
+      }
+
+      for (final oldMed in oldRecord.prescribedMedicines) {
         final ref = _firestore.collection('inventory').doc(oldMed.medicineId);
         final snap = await ref.get();
-        if (snap.exists)
+        if (snap.exists) {
           await ref.update({
             'stock': (snap.data()?['stock'] ?? 0).toInt() + oldMed.qty,
           });
+        }
       }
 
-      // 2. Potong kembali dengan stok obat BARU
-      for (var newMed in newRecord.prescribedMedicines) {
+      for (final newMed in newRecord.prescribedMedicines) {
         final ref = _firestore.collection('inventory').doc(newMed.medicineId);
         final snap = await ref.get();
-        if (snap.exists)
+        if (snap.exists) {
           await ref.update({
             'stock': (snap.data()?['stock'] ?? 0).toInt() - newMed.qty,
           });
+        }
       }
 
       await _firestore
           .collection('medical_records')
           .doc(newRecord.id)
           .update(newRecord.toMap());
-      await fetchMedicalRecords(newRecord.petId);
+      await fetchMedicalRecords(newRecord.petId, force: true);
+      await fetchTodaysCases(force: true);
       return true;
     } catch (e) {
-      debugPrint("Error Update: $e");
+      debugPrint('Error Update: $e');
       return false;
     }
   }
 
-  // Fungsi Hapus Rekam Medis
-  // FUNGSI VOIDING (SOFT DELETE) DENGAN PENGECEKAN AMAN
   Future<bool> voidMedicalRecord(MedicalRecordModel record) async {
     try {
+      if (record.isPaid || record.isVoid) return false;
       await _firestore.collection('medical_records').doc(record.id).update({
         'isVoid': true,
       });
 
-      // KEMBALIKAN STOK SEMUA OBAT
       for (var med in record.prescribedMedicines) {
         final invRef = _firestore.collection('inventory').doc(med.medicineId);
         await _firestore.runTransaction((transaction) async {
@@ -241,31 +400,28 @@ class PetProvider extends ChangeNotifier {
         });
       }
 
-      await fetchMedicalRecords(record.petId);
+      await fetchMedicalRecords(record.petId, force: true);
+      await fetchTodaysCases(force: true);
       return true;
     } catch (e) {
       return false;
     }
   }
 
-  // Fungsi Hapus Pasien (Hewan) beserta seluruh rekam medisnya
   Future<bool> deletePet(String petId) async {
     try {
-      // 1. Cari dan hapus semua rekam medis yang terkait dengan hewan ini
       final recordsSnap = await _firestore
           .collection('medical_records')
           .where('petId', isEqualTo: petId)
           .get();
 
       for (var doc in recordsSnap.docs) {
-        await doc.reference.delete(); // Menghapus rekam medis satu per satu
+        await doc.reference.delete();
       }
 
-      // 2. Hapus data hewannya dari database
       await _firestore.collection('pets').doc(petId).delete();
-
-      // 3. Refresh daftar pasien agar hewan tersebut hilang dari layar depan
-      await fetchData();
+      _pets.removeWhere((p) => p.id == petId);
+      notifyListeners();
       return true;
     } catch (e) {
       debugPrint("Gagal menghapus hewan: $e");

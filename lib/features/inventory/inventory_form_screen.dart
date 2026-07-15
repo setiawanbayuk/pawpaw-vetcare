@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../../core/form_selector.dart';
+import '../../core/formatters.dart';
 import '../../models/inventory_model.dart';
 import 'inventory_provider.dart';
 
@@ -18,6 +21,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
   late TextEditingController _nameController;
   late TextEditingController _aliasController;
   late TextEditingController _stockController;
+  late TextEditingController _purchasePriceController;
   late TextEditingController _priceController;
 
   String? _selectedCategory;
@@ -51,8 +55,15 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
     _stockController = TextEditingController(
       text: widget.item?.stock.toString() ?? '',
     );
+    _purchasePriceController = TextEditingController(
+      text: widget.item != null && widget.item!.purchasePrice > 0
+          ? widget.item!.purchasePrice.toStringAsFixed(0)
+          : '',
+    );
     _priceController = TextEditingController(
-      text: widget.item?.sellingPrice.toString() ?? '',
+      text: widget.item != null && widget.item!.sellingPrice > 0
+          ? widget.item!.sellingPrice.toStringAsFixed(0)
+          : '',
     );
 
     _selectedCategory = widget.item?.category;
@@ -64,6 +75,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
     _nameController.dispose();
     _aliasController.dispose();
     _stockController.dispose();
+    _purchasePriceController.dispose();
     _priceController.dispose();
     super.dispose();
   }
@@ -94,6 +106,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
         category: _selectedCategory!,
         unit: _selectedUnit!,
         stock: int.tryParse(_stockController.text) ?? 0,
+        purchasePrice: double.tryParse(_purchasePriceController.text) ?? 0.0,
         sellingPrice: double.tryParse(_priceController.text) ?? 0.0,
       );
 
@@ -165,35 +178,79 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Dropdown Kategori
-              _buildCategoryDropdown(),
-              const SizedBox(height: 16),
-
-              // Dropdown Satuan
-              _buildUnitDropdown(),
-              const SizedBox(height: 16),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildTextField(
-                      _stockController,
-                      'Jumlah Stok',
-                      Icons.unarchive,
-                      isNumber: true,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: _buildTextField(
-                      _priceController,
-                      'Harga Jual (Rp)',
-                      Icons.payments,
-                      isNumber: true,
-                    ),
-                  ),
-                ],
+              SelectorFormField<String>(
+                label: 'Kategori Barang',
+                prefixIcon: Icons.category,
+                placeholder: 'Ketuk untuk memilih kategori',
+                initialValue: _selectedCategory,
+                validator: (val) => val == null ? 'Wajib pilih kategori' : null,
+                displayBuilder: (category) => category,
+                onSelect: () => showSelectorBottomSheet<String>(
+                  context: context,
+                  searchHint: 'Cari kategori...',
+                  items: _categories,
+                  labelBuilder: (category) => category,
+                ),
+                onChanged: (category) =>
+                    setState(() => _selectedCategory = category),
               ),
+              const SizedBox(height: 16),
+              SelectorFormField<String>(
+                label: 'Satuan Jual',
+                prefixIcon: Icons.ad_units,
+                placeholder: 'Ketuk untuk memilih satuan',
+                initialValue: _selectedUnit,
+                validator: (val) => val == null ? 'Wajib pilih satuan' : null,
+                displayBuilder: (unit) => unit,
+                onSelect: () => showSelectorBottomSheet<String>(
+                  context: context,
+                  searchHint: 'Cari satuan...',
+                  items: _units,
+                  labelBuilder: (unit) => unit,
+                ),
+                onChanged: (unit) => setState(() => _selectedUnit = unit),
+              ),
+              const SizedBox(height: 16),
+
+              _buildTextField(
+                _stockController,
+                'Jumlah Stok',
+                Icons.unarchive,
+                isNumber: true,
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Harga & Margin Laba',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Isi harga beli (modal) dan harga jual untuk melihat margin.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              _buildTextField(
+                _purchasePriceController,
+                'Harga Beli / Modal (Rp)',
+                Icons.shopping_bag_outlined,
+                isNumber: true,
+                required: false,
+                hint: 'Contoh: 15000',
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 16),
+              _buildTextField(
+                _priceController,
+                'Harga Jual (Rp)',
+                Icons.payments,
+                isNumber: true,
+                hint: 'Contoh: 25000',
+                onChanged: (_) => setState(() {}),
+              ),
+              if (_marginPreview != null) ...[
+                const SizedBox(height: 12),
+                _marginPreview!,
+              ],
               const SizedBox(height: 32),
               ElevatedButton(
                 onPressed: _saveItem,
@@ -212,174 +269,68 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
     );
   }
 
+  Widget? get _marginPreview {
+    final buy = double.tryParse(_purchasePriceController.text);
+    final sell = double.tryParse(_priceController.text);
+    if (buy == null || sell == null || buy <= 0) return null;
+
+    final margin = sell - buy;
+    final percent = (margin / buy) * 100;
+    final isPositive = margin >= 0;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: (isPositive ? Colors.green : Colors.red).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: (isPositive ? Colors.green : Colors.red).withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isPositive ? Icons.trending_up : Icons.trending_down,
+            color: isPositive ? Colors.green : Colors.red,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Margin laba: ${formatRupiah(margin)} (${percent.toStringAsFixed(1)}%)',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: isPositive ? Colors.green.shade700 : Colors.red.shade700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTextField(
     TextEditingController controller,
     String label,
     IconData icon, {
     bool isNumber = false,
+    bool required = true,
+    String? hint,
+    void Function(String)? onChanged,
   }) {
     return TextFormField(
       controller: controller,
       keyboardType: isNumber ? TextInputType.number : TextInputType.text,
+      onChanged: onChanged,
       decoration: InputDecoration(
         labelText: label,
+        hintText: hint,
         prefixIcon: Icon(icon),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      validator: (value) =>
-          value == null || value.isEmpty ? '$label wajib diisi' : null,
-    );
-  }
-
-  Widget _buildCategoryDropdown() {
-    return GestureDetector(
-      onTap: () => _showCategoryPicker(),
-      child: AbsorbPointer(
-        child: TextFormField(
-          decoration: InputDecoration(
-            labelText: 'Kategori Barang',
-            prefixIcon: const Icon(Icons.category),
-            suffixIcon: const Icon(Icons.arrow_drop_down),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          validator: (val) =>
-              _selectedCategory == null ? 'Wajib pilih kategori' : null,
-          controller: TextEditingController(
-            text: _selectedCategory ?? '',
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUnitDropdown() {
-    return GestureDetector(
-      onTap: () => _showUnitPicker(),
-      child: AbsorbPointer(
-        child: TextFormField(
-          decoration: InputDecoration(
-            labelText: 'Satuan Jual',
-            prefixIcon: const Icon(Icons.ad_units),
-            suffixIcon: const Icon(Icons.arrow_drop_down),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          validator: (val) =>
-              _selectedUnit == null ? 'Wajib pilih satuan' : null,
-          controller: TextEditingController(
-            text: _selectedUnit ?? '',
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showCategoryPicker() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Pilih Kategori',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _categories.length,
-                separatorBuilder: (_, __) => const Divider(height: 0),
-                itemBuilder: (context, index) {
-                  final category = _categories[index];
-                  return ListTile(
-                    title: Text(category),
-                    tileColor: _selectedCategory == category
-                        ? Color(0xFFD946EF).withOpacity(0.1)
-                        : null,
-                    onTap: () {
-                      setState(() => _selectedCategory = category);
-                      Navigator.pop(context);
-                    },
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showUnitPicker() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Pilih Satuan',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _units.length,
-                separatorBuilder: (_, __) => const Divider(height: 0),
-                itemBuilder: (context, index) {
-                  final unit = _units[index];
-                  return ListTile(
-                    title: Text(unit),
-                    tileColor: _selectedUnit == unit
-                        ? Color(0xFFD946EF).withOpacity(0.1)
-                        : null,
-                    onTap: () {
-                      setState(() => _selectedUnit = unit);
-                      Navigator.pop(context);
-                    },
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
+      validator: (value) {
+        if (!required) return null;
+        return value == null || value.isEmpty ? '$label wajib diisi' : null;
+      },
     );
   }
 }

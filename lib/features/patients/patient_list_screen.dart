@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/form_selector.dart';
 import '../../core/glass_widgets.dart';
+import '../../core/search_debounce.dart';
 import '../../core/theme.dart';
+import '../../models/owner_model.dart';
 import '../../models/pet_model.dart';
 import '../reminders/reminder_provider.dart';
 import 'add_patient_screen.dart';
@@ -11,8 +14,13 @@ import 'pet_provider.dart';
 
 class PatientListScreen extends StatefulWidget {
   final bool embedInHub;
+  final VoidCallback? onOpenRemindersTab;
 
-  const PatientListScreen({super.key, this.embedInHub = false});
+  const PatientListScreen({
+    super.key,
+    this.embedInHub = false,
+    this.onOpenRemindersTab,
+  });
 
   @override
   State<PatientListScreen> createState() => _PatientListScreenState();
@@ -21,17 +29,11 @@ class PatientListScreen extends StatefulWidget {
 class _PatientListScreenState extends State<PatientListScreen> {
   String _searchQuery = '';
   final _searchController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<PetProvider>(context, listen: false).fetchData();
-    });
-  }
+  final _searchDebouncer = SearchDebouncer();
 
   @override
   void dispose() {
+    _searchDebouncer.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -50,23 +52,74 @@ class _PatientListScreenState extends State<PatientListScreen> {
     }).toList();
   }
 
-  Widget _buildSmallStat({required String label, required String value}) {
+  void _showOwnersSheet(PetProvider provider) {
+    showSelectorBottomSheet<OwnerModel>(
+      context: context,
+      searchHint: 'Cari pemilik...',
+      items: provider.owners,
+      labelBuilder: (owner) => owner.name,
+      subtitleBuilder: (owner) => '${owner.phone} • ${owner.address}',
+      filter: (owner, query) {
+        return owner.name.toLowerCase().contains(query) ||
+            owner.phone.toLowerCase().contains(query) ||
+            owner.address.toLowerCase().contains(query);
+      },
+    );
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _searchQuery = '');
+  }
+
+  Widget _buildSmallStat({
+    required String label,
+    required String value,
+    required IconData icon,
+    VoidCallback? onTap,
+  }) {
     return Expanded(
-      child: GlassCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: GlassCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 16, color: AppTheme.primaryColor),
+                    const Spacer(),
+                    if (onTap != null)
+                      Icon(
+                        Icons.arrow_forward_ios,
+                        size: 12,
+                        color: AppTheme.textMuted.withValues(alpha: 0.8),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -81,8 +134,8 @@ class _PatientListScreenState extends State<PatientListScreen> {
               gradient: AppTheme.backgroundGradient,
             ),
           ),
-          Consumer<PetProvider>(
-            builder: (context, provider, child) {
+          Consumer2<PetProvider, ReminderProvider>(
+            builder: (context, provider, reminderProvider, child) {
               final filteredPets = _filterPets(provider);
 
               if (provider.isLoading) {
@@ -91,6 +144,8 @@ class _PatientListScreenState extends State<PatientListScreen> {
 
               final totalOwners = provider.owners.length;
               final totalPets = provider.pets.length;
+              final followUpCount = reminderProvider.upcomingReminders.length +
+                  reminderProvider.overdueReminders.length;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,14 +181,23 @@ class _PatientListScreenState extends State<PatientListScreen> {
                         _buildSmallStat(
                           label: 'Total Pasien',
                           value: totalPets.toString(),
+                          icon: Icons.pets,
+                          onTap: _clearSearch,
                         ),
                         const SizedBox(width: 10),
                         _buildSmallStat(
                           label: 'Pemilik',
                           value: totalOwners.toString(),
+                          icon: Icons.people,
+                          onTap: () => _showOwnersSheet(provider),
                         ),
                         const SizedBox(width: 10),
-                        _buildSmallStat(label: 'Follow Up', value: '12'),
+                        _buildSmallStat(
+                          label: 'Follow Up',
+                          value: followUpCount.toString(),
+                          icon: Icons.event_note,
+                          onTap: widget.onOpenRemindersTab,
+                        ),
                       ],
                     ),
                   ),
@@ -149,8 +213,10 @@ class _PatientListScreenState extends State<PatientListScreen> {
                       child: TextField(
                         controller: _searchController,
                         onChanged: (value) {
-                          setState(() {
-                            _searchQuery = value;
+                          _searchDebouncer.run(() {
+                            if (mounted) {
+                              setState(() => _searchQuery = value);
+                            }
                           });
                         },
                         decoration: InputDecoration(

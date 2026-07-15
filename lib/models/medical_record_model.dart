@@ -40,6 +40,7 @@ class MedicalRecordModel {
   double weight;
   double temperature;
   bool isPaid;
+  String? linkedTransactionId;
 
   MedicalRecordModel({
     this.id,
@@ -53,6 +54,7 @@ class MedicalRecordModel {
     required this.weight,
     required this.temperature,
     this.isPaid = false,
+    this.linkedTransactionId,
   });
 
   // Getter bantuan agar teks daftar obat bisa ditampilkan mudah di layar profil
@@ -77,6 +79,7 @@ class MedicalRecordModel {
       weight: (data['weight'] ?? 0).toDouble(),
       temperature: (data['temperature'] ?? 0).toDouble(),
       isPaid: data['isPaid'] ?? false,
+      linkedTransactionId: data['linkedTransactionId'],
     );
   }
 
@@ -93,6 +96,7 @@ class MedicalRecordModel {
       'weight': weight,
       'temperature': temperature,
       'isPaid': isPaid,
+      if (linkedTransactionId != null) 'linkedTransactionId': linkedTransactionId,
     };
   }
 }

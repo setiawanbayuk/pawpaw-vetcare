@@ -1,11 +1,19 @@
 enum UserRole {
   admin,
-  dokter;
+  dokter,
+  manajemen;
 
-  String get label => this == UserRole.admin ? 'Admin Toko' : 'Dokter';
+  String get label => switch (this) {
+        UserRole.admin => 'Admin Toko',
+        UserRole.dokter => 'Dokter',
+        UserRole.manajemen => 'Manajemen',
+      };
 
   static UserRole fromString(String value) {
-    return value == 'admin' ? UserRole.admin : UserRole.dokter;
+    return UserRole.values.firstWhere(
+      (role) => role.name == value,
+      orElse: () => UserRole.admin,
+    );
   }
 
   String get firestoreValue => name;
@@ -29,6 +37,7 @@ class UserModel {
 
   bool get isDokter => role == UserRole.dokter;
   bool get isAdmin => role == UserRole.admin;
+  bool get isManajemen => role == UserRole.manajemen;
 
   factory UserModel.fromMap(Map<String, dynamic> data, String documentId) {
     return UserModel(

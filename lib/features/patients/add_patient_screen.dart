@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../../core/form_selector.dart';
 import '../../models/pet_model.dart';
 import '../../models/owner_model.dart';
 import 'pet_provider.dart';
@@ -15,18 +17,17 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
   final _formKey = GlobalKey<FormState>();
 
   bool _isNewOwner = true;
-  String? _selectedOwnerId;
+  OwnerModel? _selectedOwner;
+  String? _selectedGender;
+  DateTime? _selectedBirthDate;
 
-  // Controllers Pemilik
   final _ownerNameController = TextEditingController();
   final _ownerPhoneController = TextEditingController();
-  final _ownerAddressController = TextEditingController(); // Controller Alamat
-
-  // Controllers & Variabel Hewan
+  final _ownerAddressController = TextEditingController();
   final _petNameController = TextEditingController();
   final _speciesController = TextEditingController();
-  String? _selectedGender; // Variabel Jenis Kelamin
-  DateTime? _selectedBirthDate; // Variabel Tanggal Lahir
+
+  static const _genderOptions = ['Jantan', 'Betina'];
 
   @override
   void dispose() {
@@ -38,107 +39,36 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
     super.dispose();
   }
 
-  Future<void> _showOwnerSelector(PetProvider provider) async {
-    final selectedId = await showModalBottomSheet<String>(
+  Future<OwnerModel?> _selectOwner(PetProvider provider) {
+    return showSelectorBottomSheet<OwnerModel>(
       context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        String query = '';
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            final filteredOwners = provider.owners.where((owner) {
-              final lowerQuery = query.toLowerCase();
-              return owner.name.toLowerCase().contains(lowerQuery) ||
-                  owner.phone.toLowerCase().contains(lowerQuery) ||
-                  owner.address.toLowerCase().contains(lowerQuery);
-            }).toList();
-
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: 12),
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: TextField(
-                      autofocus: true,
-                      decoration: InputDecoration(
-                        hintText: 'Cari pemilik...',
-                        prefixIcon: const Icon(Icons.search),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onChanged: (value) {
-                        setModalState(() {
-                          query = value;
-                        });
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (filteredOwners.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Text(
-                        'Tidak ditemukan. Coba kata kunci lain.',
-                        style: TextStyle(color: Colors.grey.shade600),
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: filteredOwners.length,
-                        separatorBuilder: (_, __) => const Divider(height: 0),
-                        itemBuilder: (context, index) {
-                          final owner = filteredOwners[index];
-                          return ListTile(
-                            title: Text(owner.name),
-                            subtitle: Text('${owner.phone} • ${owner.address}'),
-                            onTap: () => Navigator.of(context).pop(owner.id),
-                          );
-                        },
-                      ),
-                    ),
-                  const SizedBox(height: 20),
-                ],
-              ),
-            );
-          },
-        );
+      searchHint: 'Cari pemilik...',
+      items: provider.owners,
+      labelBuilder: (owner) => owner.name,
+      subtitleBuilder: (owner) => '${owner.phone} • ${owner.address}',
+      filter: (owner, query) {
+        return owner.name.toLowerCase().contains(query) ||
+            owner.phone.toLowerCase().contains(query) ||
+            owner.address.toLowerCase().contains(query);
       },
     );
-
-    if (selectedId != null) {
-      setState(() {
-        _selectedOwnerId = selectedId;
-      });
-    }
   }
 
-  // Fungsi untuk memunculkan kalender (DatePicker)
+  Future<String?> _selectGender() {
+    return showSelectorBottomSheet<String>(
+      context: context,
+      searchHint: 'Cari jenis kelamin...',
+      items: _genderOptions,
+      labelBuilder: (gender) => gender,
+    );
+  }
+
   Future<void> _pickBirthDate() async {
     final pickedDate = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
-      firstDate: DateTime(2000), // Batas tahun termuda (2000)
-      lastDate: DateTime.now(), // Tidak bisa memilih tanggal di masa depan
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -150,22 +80,13 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
     );
 
     if (pickedDate != null) {
-      setState(() {
-        _selectedBirthDate = pickedDate;
-      });
+      setState(() => _selectedBirthDate = pickedDate);
     }
   }
 
   void _saveData() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Validasi tambahan
-    if (_selectedGender == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih jenis kelamin hewan!')),
-      );
-      return;
-    }
     if (_selectedBirthDate == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Pilih tanggal lahir hewan!')),
@@ -181,6 +102,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
 
     final provider = Provider.of<PetProvider>(context, listen: false);
     bool isSuccess = false;
+    String? createdOwnerId;
 
     try {
       String finalOwnerId = '';
@@ -191,13 +113,13 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
           phone: _ownerPhoneController.text,
           address: _ownerAddressController.text,
         );
-        final generatedId = await provider.addOwner(newOwner);
-        if (generatedId == null)
-          throw Exception('Gagal menyimpan data pemilik.');
-        finalOwnerId = generatedId;
+        createdOwnerId = await provider.addOwner(newOwner);
+        finalOwnerId = createdOwnerId;
       } else {
-        if (_selectedOwnerId == null) throw Exception('Pilih pemilik lama!');
-        finalOwnerId = _selectedOwnerId!;
+        if (_selectedOwner?.id == null) {
+          throw Exception('Pilih pemilik lama!');
+        }
+        finalOwnerId = _selectedOwner!.id!;
       }
 
       final newPet = PetModel(
@@ -211,10 +133,22 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
       isSuccess = await provider.addPet(newPet);
       if (!isSuccess) throw Exception('Gagal menyimpan data hewan.');
     } catch (e) {
-      if (mounted)
+      if (_isNewOwner &&
+          createdOwnerId != null &&
+          createdOwnerId.isNotEmpty &&
+          !isSuccess) {
+        await provider.deleteOwner(createdOwnerId);
+      }
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              e.toString().replaceFirst('Exception: ', ''),
+            ),
+            backgroundColor: Colors.red,
+          ),
         );
+      }
     } finally {
       if (mounted) {
         Navigator.pop(context);
@@ -263,11 +197,14 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                   ),
                 ],
                 selected: {_isNewOwner},
-                onSelectionChanged: (newSelection) =>
-                    setState(() => _isNewOwner = newSelection.first),
+                onSelectionChanged: (newSelection) {
+                  setState(() {
+                    _isNewOwner = newSelection.first;
+                    _selectedOwner = null;
+                  });
+                },
               ),
               const SizedBox(height: 16),
-
               if (_isNewOwner) ...[
                 _buildTextField(
                   _ownerNameController,
@@ -289,39 +226,17 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                   maxLines: 2,
                 ),
               ] else ...[
-                GestureDetector(
-                  onTap: () => _showOwnerSelector(provider),
-                  child: AbsorbPointer(
-                    child: TextFormField(
-                      decoration: InputDecoration(
-                        labelText: 'Pilih Pemilik',
-                        prefixIcon: const Icon(Icons.people),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        suffixIcon: const Icon(Icons.arrow_drop_down),
-                      ),
-                      validator: (_) =>
-                          _selectedOwnerId == null ? 'Pilih pemilik!' : null,
-                      controller: TextEditingController(
-                        text: _selectedOwnerId == null
-                            ? ''
-                            : provider.owners
-                                  .firstWhere(
-                                    (owner) => owner.id == _selectedOwnerId,
-                                    orElse: () => OwnerModel(
-                                      name: '',
-                                      phone: '',
-                                      address: '',
-                                    ),
-                                  )
-                                  .name,
-                      ),
-                    ),
-                  ),
+                SelectorFormField<OwnerModel>(
+                  label: 'Pilih Pemilik',
+                  prefixIcon: Icons.people,
+                  placeholder: 'Ketuk untuk memilih pemilik',
+                  initialValue: _selectedOwner,
+                  validator: (val) => val == null ? 'Pilih pemilik!' : null,
+                  displayBuilder: (owner) => owner.name,
+                  onSelect: () => _selectOwner(provider),
+                  onChanged: (owner) => setState(() => _selectedOwner = owner),
                 ),
               ],
-
               const SizedBox(height: 32),
               const Text(
                 'Data Hewan',
@@ -336,26 +251,17 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 Icons.category,
               ),
               const SizedBox(height: 16),
-
-              // Dropdown Jenis Kelamin
-              DropdownButtonFormField<String>(
-                decoration: InputDecoration(
-                  labelText: 'Jenis Kelamin',
-                  prefixIcon: const Icon(Icons.male),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                value: _selectedGender,
-                items: const [
-                  DropdownMenuItem(value: 'Jantan', child: Text('Jantan')),
-                  DropdownMenuItem(value: 'Betina', child: Text('Betina')),
-                ],
-                onChanged: (val) => setState(() => _selectedGender = val),
+              SelectorFormField<String>(
+                label: 'Jenis Kelamin',
+                prefixIcon: Icons.male,
+                placeholder: 'Ketuk untuk memilih jenis kelamin',
+                initialValue: _selectedGender,
+                validator: (val) => val == null ? 'Pilih jenis kelamin' : null,
+                displayBuilder: (gender) => gender,
+                onSelect: _selectGender,
+                onChanged: (gender) => setState(() => _selectedGender = gender),
               ),
               const SizedBox(height: 16),
-
-              // DatePicker Tanggal Lahir (Berupa Tombol yang Mirip Text Field)
               InkWell(
                 onTap: _pickBirthDate,
                 borderRadius: BorderRadius.circular(12),
@@ -368,7 +274,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                     ),
                     errorText: _selectedBirthDate == null
                         ? 'Wajib pilih tanggal'
-                        : null, // Indikator jika belum diisi
+                        : null,
                   ),
                   child: Text(
                     _selectedBirthDate == null
@@ -377,13 +283,12 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                     style: TextStyle(
                       color: _selectedBirthDate == null
                           ? Colors.grey.shade600
-                          : Colors.black,
+                          : null,
                       fontSize: 16,
                     ),
                   ),
                 ),
               ),
-
               const SizedBox(height: 32),
               ElevatedButton(
                 onPressed: _saveData,

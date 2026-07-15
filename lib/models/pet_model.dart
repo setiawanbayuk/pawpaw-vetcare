@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class PetModel {
   static const String collection = 'pets';
   static const String idPrefix = 'pet';
@@ -40,10 +42,15 @@ class PetModel {
       petName: data['petName'] ?? '',
       species: data['species'] ?? '',
       gender: data['gender'] ?? '',
-      birthDate: data['birthDate'] != null 
-          ? (data['birthDate'] as dynamic).toDate() 
-          : DateTime.now(),
+      birthDate: _parseBirthDate(data['birthDate']),
     );
+  }
+
+  static DateTime _parseBirthDate(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return DateTime.now();
   }
 
   Map<String, dynamic> toMap() {
@@ -52,7 +59,7 @@ class PetModel {
       'petName': petName,
       'species': species,
       'gender': gender,
-      'birthDate': birthDate,
+      'birthDate': Timestamp.fromDate(birthDate),
     };
   }
 }

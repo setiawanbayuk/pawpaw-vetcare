@@ -1,33 +1,41 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/password_helper.dart';
-import '../../core/document_id_service.dart';
+import '../../core/auth_email.dart';
+import '../../core/firebase_auth_service.dart';
 import '../../models/user_model.dart';
 
 class AuthProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   UserModel? _currentUser;
   bool _isLoading = true;
   String? _errorMessage;
 
+  static const _defaultAccounts = {
+    'manajemen': ('Manajemen', UserRole.manajemen),
+    'admin': ('Admin Toko', UserRole.admin),
+    'dokter': ('Dokter', UserRole.dokter),
+  };
+
   UserModel? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
-  bool get isLoggedIn => _currentUser != null;
+  bool get isLoggedIn => _currentUser != null && _auth.currentUser != null;
   String? get errorMessage => _errorMessage;
   UserRole? get role => _currentUser?.role;
-
-  static const _sessionUserIdKey = 'session_user_id';
 
   Future<void> initialize() async {
     _isLoading = true;
     notifyListeners();
 
     try {
-      await _ensureDefaultUsers();
+      // Pulihkan sesi tersimpan dulu — jangan hapus dengan bootstrap.
       await _restoreSession();
+      if (!isLoggedIn) {
+        await _bootstrapDefaultAccounts();
+      }
     } catch (e) {
       debugPrint('Gagal inisialisasi auth: $e');
     }
@@ -43,33 +51,44 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       final normalizedUsername = username.trim().toLowerCase();
-      final snapshot = await _firestore
-          .collection('users')
-          .where('username', isEqualTo: normalizedUsername)
-          .limit(1)
-          .get();
+      final email = AuthEmail.fromUsername(normalizedUsername);
 
-      if (snapshot.docs.isEmpty) {
-        _errorMessage = 'Username atau password salah';
+      final credential = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      final uid = credential.user!.uid;
+      final profile = await _loadOrMigrateProfile(
+        uid: uid,
+        username: normalizedUsername,
+      );
+
+      if (profile == null) {
+        await _auth.signOut();
+        _errorMessage = 'Profil pengguna tidak ditemukan';
         _isLoading = false;
         notifyListeners();
         return false;
       }
 
-      final doc = snapshot.docs.first;
-      final data = doc.data();
-      final salt = data['passwordSalt'] as String? ?? '';
-      final hash = data['passwordHash'] as String? ?? '';
-
-      if (!PasswordHelper.verifyPassword(password, salt, hash)) {
-        _errorMessage = 'Username atau password salah';
-        _isLoading = false;
-        notifyListeners();
-        return false;
-      }
-
-      _currentUser = UserModel.fromMap(data, doc.id);
-      await _saveSession(_currentUser!.id);
+      _currentUser = profile;
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Login gagal: ${e.code}');
+      _errorMessage = switch (e.code) {
+        'operation-not-allowed' =>
+          'Login Email/Password belum diaktifkan di Firebase Console',
+        'invalid-credential' || 'invalid-login-credentials' || 'user-not-found' ||
+        'wrong-password' =>
+          'Username atau password salah',
+        _ => 'Terjadi kesalahan saat login',
+      };
+    } on FirebaseException catch (e) {
+      debugPrint('Login gagal Firestore: ${e.code}');
+      _errorMessage = e.code == 'permission-denied'
+          ? 'Akses profil ditolak. Coba lagi atau hubungi manajemen.'
+          : 'Terjadi kesalahan saat memuat profil';
+      await _auth.signOut();
     } catch (e) {
       debugPrint('Login gagal: $e');
       _errorMessage = 'Terjadi kesalahan saat login';
@@ -83,66 +102,216 @@ class AuthProvider extends ChangeNotifier {
   Future<void> logout() async {
     _currentUser = null;
     _errorMessage = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_sessionUserIdKey);
+    await _auth.signOut();
     notifyListeners();
   }
 
   Future<void> _restoreSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    final userId = prefs.getString(_sessionUserIdKey);
-    if (userId == null || userId.isEmpty) return;
+    final firebaseUser = _auth.currentUser;
+    if (firebaseUser == null) return;
 
-    final doc = await _firestore.collection('users').doc(userId).get();
-    if (!doc.exists) {
-      await prefs.remove(_sessionUserIdKey);
+    final username = AuthEmail.usernameFromEmail(firebaseUser.email ?? '');
+    final profile = await _loadOrMigrateProfile(
+      uid: firebaseUser.uid,
+      username: username,
+    );
+    if (profile == null) {
+      await _auth.signOut();
       return;
     }
 
-    _currentUser = UserModel.fromMap(doc.data()!, doc.id);
+    _currentUser = profile;
   }
 
-  Future<void> _saveSession(String userId) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_sessionUserIdKey, userId);
+  Future<void> _bootstrapDefaultAccounts() async {
+    const defaults = [
+      (username: 'manajemen', password: 'manajemen123', displayName: 'Manajemen', role: UserRole.manajemen),
+      (username: 'admin', password: 'admin123', displayName: 'Admin Toko', role: UserRole.admin),
+      (username: 'dokter', password: 'dokter123', displayName: 'Dokter', role: UserRole.dokter),
+    ];
+
+    for (final account in defaults) {
+      try {
+        await _ensureAccountProfile(
+          username: account.username,
+          password: account.password,
+          displayName: account.displayName,
+          role: account.role,
+          asManajemen: account.role == UserRole.manajemen,
+        );
+      } catch (e) {
+        debugPrint('Bootstrap ${account.username} gagal: $e');
+      }
+    }
   }
 
-  Future<void> _ensureDefaultUsers() async {
-    final snapshot = await _firestore.collection('users').limit(1).get();
-    if (snapshot.docs.isNotEmpty) return;
-
-    await _createUser(
-      username: 'admin',
-      password: 'admin123',
-      displayName: 'Admin Toko',
-      role: UserRole.admin,
-    );
-    await _createUser(
-      username: 'dokter',
-      password: 'dokter123',
-      displayName: 'Dokter',
-      role: UserRole.dokter,
-    );
-  }
-
-  Future<void> _createUser({
+  Future<void> _ensureAccountProfile({
     required String username,
     required String password,
     required String displayName,
     required UserRole role,
+    required bool asManajemen,
   }) async {
-    final salt = PasswordHelper.generateSalt();
-    final passwordHash = PasswordHelper.hashPassword(password, salt);
-    final id =
-        await DocumentIdService.instance.generate(UserModel.collection);
+    final email = AuthEmail.fromUsername(username);
+    final uid = await FirebaseAuthService.ensureAuthAccountExists(
+      email: email,
+      password: password,
+    );
 
-    await _firestore.collection(UserModel.collection).doc(id).set({
-      'username': username.toLowerCase(),
+    final ref = _firestore.collection(UserModel.collection).doc(uid);
+    final profileData = {
+      'username': username,
       'displayName': displayName,
       'role': role.firestoreValue,
-      'passwordSalt': salt,
-      'passwordHash': passwordHash,
       'createdAt': FieldValue.serverTimestamp(),
-    });
+    };
+
+    if (asManajemen) {
+      await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      try {
+        await _createProfileIfMissing(
+          ref: ref,
+          uid: uid,
+          username: username,
+          profileData: profileData,
+        );
+      } finally {
+        await _auth.signOut();
+      }
+      return;
+    }
+
+    final manajemenEmail = AuthEmail.fromUsername('manajemen');
+    try {
+      await _auth.signInWithEmailAndPassword(
+        email: manajemenEmail,
+        password: 'manajemen123',
+      );
+      await _createProfileIfMissing(
+        ref: ref,
+        uid: uid,
+        username: username,
+        profileData: profileData,
+      );
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Bootstrap $username tanpa manajemen: ${e.code}');
+      await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      try {
+        await _createProfileIfMissing(
+          ref: ref,
+          uid: uid,
+          username: username,
+          profileData: profileData,
+          skipLegacyMigration: true,
+        );
+      } finally {
+        await _auth.signOut();
+      }
+      return;
+    } finally {
+      await _auth.signOut();
+    }
+  }
+
+  Future<void> _createProfileIfMissing({
+    required DocumentReference<Map<String, dynamic>> ref,
+    required String uid,
+    required String username,
+    required Map<String, dynamic> profileData,
+    bool skipLegacyMigration = false,
+  }) async {
+    if (!skipLegacyMigration) {
+      final migrated = await _migrateLegacyProfileIfNeeded(
+        ref: ref,
+        uid: uid,
+        username: username,
+        profileData: profileData,
+      );
+      if (migrated) return;
+    }
+
+    final existing = await ref.get();
+    if (existing.exists) return;
+    await ref.set(profileData);
+  }
+
+  Future<bool> _migrateLegacyProfileIfNeeded({
+    required DocumentReference<Map<String, dynamic>> ref,
+    required String uid,
+    required String username,
+    required Map<String, dynamic> profileData,
+  }) async {
+    final existing = await ref.get();
+    if (existing.exists) return true;
+
+    try {
+      final legacy = await _firestore
+          .collection(UserModel.collection)
+          .where('username', isEqualTo: username)
+          .limit(1)
+          .get();
+
+      if (legacy.docs.isEmpty) return false;
+
+      final legacyDoc = legacy.docs.first;
+      if (legacyDoc.id == uid) return false;
+
+      final data = legacyDoc.data();
+      await ref.set({
+        'username': data['username'] ?? username,
+        'displayName': data['displayName'] ?? profileData['displayName'],
+        'role': data['role'] ?? profileData['role'],
+        'createdAt': data['createdAt'] ?? FieldValue.serverTimestamp(),
+      });
+      debugPrint('Migrasi profil $username dari ${legacyDoc.id} ke $uid');
+      return true;
+    } on FirebaseException catch (e) {
+      debugPrint('Migrasi profil $username dilewati: ${e.code}');
+      return false;
+    }
+  }
+
+  Future<UserModel?> _loadOrMigrateProfile({
+    required String uid,
+    required String username,
+  }) async {
+    final normalizedUsername = username.trim().toLowerCase();
+    final userRef = _firestore.collection(UserModel.collection).doc(uid);
+
+    try {
+      final userDoc = await userRef.get();
+      if (userDoc.exists) {
+        return UserModel.fromMap(userDoc.data()!, uid);
+      }
+
+      final defaultAccount = _defaultAccounts[normalizedUsername];
+      if (defaultAccount != null) {
+        final data = {
+          'username': normalizedUsername,
+          'displayName': defaultAccount.$1,
+          'role': defaultAccount.$2.firestoreValue,
+          'createdAt': FieldValue.serverTimestamp(),
+        };
+        await userRef.set(data);
+        debugPrint('Profil default $normalizedUsername dibuat di $uid');
+        return UserModel(
+          id: uid,
+          username: normalizedUsername,
+          displayName: defaultAccount.$1,
+          role: defaultAccount.$2,
+        );
+      }
+
+      return null;
+    } on FirebaseException catch (e) {
+      debugPrint('Gagal memuat profil $normalizedUsername: ${e.code}');
+      rethrow;
+    }
   }
 }

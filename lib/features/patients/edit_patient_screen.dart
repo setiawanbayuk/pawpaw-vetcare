@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/form_selector.dart';
 import '../../models/pet_model.dart';
 import '../../models/owner_model.dart';
 import 'pet_provider.dart';
@@ -26,6 +27,17 @@ class _EditPatientScreenState extends State<EditPatientScreen> {
 
   String? _selectedGender;
   DateTime? _selectedBirthDate;
+
+  static const _genderOptions = ['Jantan', 'Betina'];
+
+  Future<String?> _selectGender() {
+    return showSelectorBottomSheet<String>(
+      context: context,
+      searchHint: 'Cari jenis kelamin...',
+      items: _genderOptions,
+      labelBuilder: (gender) => gender,
+    );
+  }
 
   @override
   void initState() {
@@ -186,20 +198,15 @@ class _EditPatientScreenState extends State<EditPatientScreen> {
                 Icons.category,
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                decoration: InputDecoration(
-                  labelText: 'Jenis Kelamin',
-                  prefixIcon: const Icon(Icons.male),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                value: _selectedGender,
-                items: const [
-                  DropdownMenuItem(value: 'Jantan', child: Text('Jantan')),
-                  DropdownMenuItem(value: 'Betina', child: Text('Betina')),
-                ],
-                onChanged: (val) => setState(() => _selectedGender = val),
+              SelectorFormField<String>(
+                label: 'Jenis Kelamin',
+                prefixIcon: Icons.male,
+                placeholder: 'Ketuk untuk memilih jenis kelamin',
+                initialValue: _selectedGender,
+                validator: (val) => val == null ? 'Pilih jenis kelamin' : null,
+                displayBuilder: (gender) => gender,
+                onSelect: _selectGender,
+                onChanged: (gender) => setState(() => _selectedGender = gender),
               ),
               const SizedBox(height: 16),
               InkWell(

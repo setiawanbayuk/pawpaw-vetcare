@@ -20,6 +20,7 @@ class ReminderProvider extends ChangeNotifier {
   List<NotificationLogModel> _notificationHistory = [];
 
   bool _isLoading = false;
+  bool _hasLoaded = false;
 
   List<PatientReminderModel> get reminders => _reminders;
   List<NotificationLogModel> get notificationHistory => _notificationHistory;
@@ -45,11 +46,12 @@ class ReminderProvider extends ChangeNotifier {
 
   Future<void> initialize() async {
     await _notificationService.initialize(onTap: _handleNotificationTap);
-    await fetchReminders();
-    await loadNotificationHistory();
   }
 
-  Future<void> fetchReminders() async {
+  Future<void> fetchReminders({bool force = false}) async {
+    if (_isLoading) return;
+    if (_hasLoaded && !force) return;
+
     _isLoading = true;
     notifyListeners();
 
@@ -65,6 +67,7 @@ class ReminderProvider extends ChangeNotifier {
 
       await _syncDeliveredReminders();
       await _notificationService.rescheduleAll(upcomingReminders);
+      _hasLoaded = true;
     } catch (e) {
       debugPrint('Gagal mengambil pengingat: $e');
     }

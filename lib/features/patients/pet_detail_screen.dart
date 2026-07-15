@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/glass_widgets.dart';
+import '../../core/permission_helper.dart';
 import '../../core/theme.dart';
+import '../../models/medical_record_model.dart';
 import '../../models/patient_reminder_model.dart';
 import '../../models/pet_model.dart';
 import '../reminders/add_reminder_screen.dart';
 import '../reminders/reminder_provider.dart';
 import 'pet_provider.dart';
 import 'add_medical_record_screen.dart';
+import 'edit_medical_record_screen.dart';
 import 'edit_patient_screen.dart';
+import '../inventory/inventory_provider.dart';
 
 class PetDetailScreen extends StatefulWidget {
   final PetModel pet;
@@ -39,6 +43,87 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         listen: false,
       ).fetchReminders();
     });
+  }
+
+  Future<void> _voidMedicalRecord(
+    BuildContext context,
+    MedicalRecordModel record,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan rekam medis?'),
+        content: Text(
+          'Rekam medis tanggal '
+          '${record.checkupDate.day}/${record.checkupDate.month}/${record.checkupDate.year} '
+          'akan ditandai VOID.\n\n'
+          'Stok obat akan dikembalikan ke gudang. Tindakan ini tidak dapat dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Ya, Void',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(child: CircularProgressIndicator()),
+    );
+
+    final petProvider = Provider.of<PetProvider>(context, listen: false);
+    final inventoryProvider =
+        Provider.of<InventoryProvider>(context, listen: false);
+    final success = await petProvider.voidMedicalRecord(record);
+
+    if (!context.mounted) return;
+    Navigator.pop(context);
+
+    if (success) {
+      await inventoryProvider.fetchItems(force: true);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Rekam medis dibatalkan & stok dikembalikan'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal membatalkan rekam medis'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _openEditMedicalRecord(
+    BuildContext context,
+    MedicalRecordModel record,
+    String petName,
+  ) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EditMedicalRecordScreen(
+          record: record,
+          petName: petName,
+        ),
+      ),
+    );
   }
 
   @override
@@ -187,7 +272,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
-                  if (provider.isLoading)
+                  if (provider.isLoadingMedicalRecords)
                     const Center(child: CircularProgressIndicator())
                   else if (provider.medicalRecords.isEmpty)
                     Center(
@@ -223,13 +308,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                             '${record.checkupDate.day}-${record.checkupDate.month}-${record.checkupDate.year}';
 
                         final isVoided = record.isVoid;
-
-                        final prescribedMedicineText =
-                            record.prescribedMedicines.isEmpty
-                            ? 'Tidak ada'
-                            : record.prescribedMedicines
-                                  .map((m) => '${m.name} x${m.qty}')
-                                  .join(', ');
+                        final canManageRecord = context.canManageMedicalRecords &&
+                            !isVoided &&
+                            !record.isPaid;
 
                         return GlassCard(
                           margin: const EdgeInsets.only(bottom: 12),
@@ -431,6 +512,64 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                               ),
                                             ),
                                           ],
+                                        )
+                                      else if (canManageRecord)
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    _openEditMedicalRecord(
+                                                  context,
+                                                  record,
+                                                  currentPet.petName,
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.edit_outlined,
+                                                  size: 18,
+                                                ),
+                                                label: const Text('Edit'),
+                                                style: OutlinedButton.styleFrom(
+                                                  foregroundColor: Colors.white,
+                                                  side: BorderSide(
+                                                    color: Colors.white
+                                                        .withValues(alpha: 0.3),
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                    vertical: 12,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    _voidMedicalRecord(
+                                                  context,
+                                                  record,
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.block,
+                                                  size: 18,
+                                                ),
+                                                label: const Text('Void'),
+                                                style: OutlinedButton.styleFrom(
+                                                  foregroundColor:
+                                                      Colors.red.shade300,
+                                                  side: BorderSide(
+                                                    color: Colors.red
+                                                        .withValues(alpha: 0.5),
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                    vertical: 12,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                     ],
                                   ],
@@ -447,34 +586,36 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          final petId = currentPet.id ?? widget.pet.id;
+      floatingActionButton: context.canManageMedicalRecords
+          ? FloatingActionButton(
+              onPressed: () {
+                final petId = currentPet.id ?? widget.pet.id;
 
-          if (petId == null || petId.isEmpty) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('ID hewan tidak ditemukan.'),
-                backgroundColor: Colors.red,
-              ),
-            );
-            return;
-          }
+                if (petId == null || petId.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('ID hewan tidak ditemukan.'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
 
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => AddMedicalRecordScreen(
-                petId: petId,
-                petName: currentPet.petName,
-              ),
-            ),
-          );
-        },
-        backgroundColor: AppTheme.primaryColor,
-        foregroundColor: Colors.white,
-        child: const Icon(Icons.add),
-      ),
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => AddMedicalRecordScreen(
+                      petId: petId,
+                      petName: currentPet.petName,
+                    ),
+                  ),
+                );
+              },
+              backgroundColor: AppTheme.primaryColor,
+              foregroundColor: Colors.white,
+              child: const Icon(Icons.add),
+            )
+          : null,
     );
   }
 

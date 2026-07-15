@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../../core/form_selector.dart';
+import '../../core/glass_widgets.dart';
+import '../../core/theme.dart';
 import '../../models/medical_record_model.dart';
 import '../../models/inventory_model.dart';
 import 'pet_provider.dart';
@@ -34,6 +38,21 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
   InventoryModel? _selectedMedicine; // Variabel penyimpan obat yang dipilih
   List<PrescribedMedicine> _addedMedicines = [];
 
+  Future<InventoryModel?> _selectMedicine(List<InventoryModel> medicines) {
+    return showSelectorBottomSheet<InventoryModel>(
+      context: context,
+      searchHint: 'Cari nama obat...',
+      items: medicines,
+      labelBuilder: (med) => med.name,
+      subtitleBuilder: (med) =>
+          'Stok: ${med.stock} • Rp ${med.sellingPrice.toStringAsFixed(0)}',
+      filter: (med, query) {
+        return med.name.toLowerCase().contains(query) ||
+            med.alias.toLowerCase().contains(query);
+      },
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -57,19 +76,23 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
   void _saveRecord() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Validasi stok obat jika dokter memilih obat
-    int qty = int.tryParse(_medicineQtyController.text) ?? 1;
-    if (_selectedMedicine != null && _selectedMedicine!.stock < qty) {
+    if (_selectedMedicine != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
-            'Stok ${_selectedMedicine!.name} tidak mencukupi! (Sisa: ${_selectedMedicine!.stock})',
+            'Obat belum ditambahkan ke daftar. Ketuk tombol + terlebih dahulu.',
           ),
-          backgroundColor: Colors.red,
+          backgroundColor: Colors.orange,
         ),
       );
       return;
     }
+
+    final inventoryProvider = Provider.of<InventoryProvider>(
+      context,
+      listen: false,
+    );
+    if (!_validateAddedMedicineStock(inventoryProvider)) return;
 
     showDialog(
       context: context,
@@ -81,47 +104,44 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
 
     try {
       final petProvider = Provider.of<PetProvider>(context, listen: false);
-      final inventoryProvider = Provider.of<InventoryProvider>(
-        context,
-        listen: false,
-      );
 
-      // === BAGIAN YANG DIPERBAIKI ===
-      // Pastikan medicineId dan medicineQty dikirim ke Model!
       final newRecord = MedicalRecordModel(
         petId: widget.petId,
         checkupDate: DateTime.now(),
         anamnesis: _anamnesisController.text,
         diagnosis: _diagnosisController.text,
         treatment: _treatmentController.text,
-        // INI KUNCINYA: Masukkan list obat yang sudah di-add dokter ke keranjang mini
         prescribedMedicines: _addedMedicines,
         weight: double.tryParse(_weightController.text) ?? 0.0,
         temperature: double.tryParse(_temperatureController.text) ?? 0.0,
       );
-      // 1. Simpan Rekam Medis
-      isSuccess = await petProvider.addMedicalRecord(newRecord);
 
-      // 2. PEMOTONGAN STOK OTOMATIS SAAT TAMBAH
-      if (isSuccess && _selectedMedicine != null) {
-        _selectedMedicine!.stock -= qty;
-        await inventoryProvider.updateItem(_selectedMedicine!);
+      isSuccess = await petProvider.addMedicalRecord(newRecord);
+      if (!isSuccess) {
+        throw Exception('Gagal menyimpan rekam medis ke database.');
       }
 
-      if (!isSuccess)
-        throw Exception('Gagal menyimpan rekam medis ke database.');
+      await inventoryProvider.fetchItems(force: true);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: Colors.red,
+          ),
         );
+      }
     } finally {
       if (mounted) {
-        Navigator.pop(context); // Tutup loading
+        Navigator.pop(context);
         if (isSuccess) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Rekam medis disimpan & Stok terpotong!'),
+            SnackBar(
+              content: Text(
+                _addedMedicines.isEmpty
+                    ? 'Rekam medis berhasil disimpan'
+                    : 'Rekam medis disimpan & stok terpotong',
+              ),
               backgroundColor: Colors.green,
             ),
           );
@@ -129,6 +149,41 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
         }
       }
     }
+  }
+
+  bool _validateAddedMedicineStock(InventoryProvider inventoryProvider) {
+    for (final med in _addedMedicines) {
+      InventoryModel? item;
+      for (final candidate in inventoryProvider.medicines) {
+        if (candidate.id == med.medicineId) {
+          item = candidate;
+          break;
+        }
+      }
+
+      if (item == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Obat ${med.name} tidak ditemukan di gudang'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return false;
+      }
+
+      if (item.stock < med.qty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Stok ${med.name} tidak mencukupi (sisa: ${item.stock})',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return false;
+      }
+    }
+    return true;
   }
 
   @override
@@ -214,25 +269,18 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                 children: [
                   Expanded(
                     flex: 3,
-                    child: GestureDetector(
-                      onTap: () => _showMedicinePicker(inventoryProvider.medicines),
-                      child: AbsorbPointer(
-                        child: TextFormField(
-                          decoration: InputDecoration(
-                            labelText: 'Pilih Obat',
-                            suffixIcon: const Icon(Icons.arrow_drop_down),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          controller: TextEditingController(
-                            text: _selectedMedicine == null
-                                ? ''
-                                : '${_selectedMedicine!.name} (Sisa: ${_selectedMedicine!.stock})',
-                          ),
-                          validator: (_) => null,
-                        ),
-                      ),
+                    child: SelectorFormField<InventoryModel>(
+                      key: ValueKey(_selectedMedicine?.id ?? 'empty'),
+                      label: 'Pilih Obat',
+                      prefixIcon: Icons.medication,
+                      placeholder: 'Ketuk untuk memilih obat',
+                      initialValue: _selectedMedicine,
+                      displayBuilder: (med) =>
+                          '${med.name} (Sisa: ${med.stock})',
+                      onSelect: () =>
+                          _selectMedicine(inventoryProvider.medicines),
+                      onChanged: (med) =>
+                          setState(() => _selectedMedicine = med),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -290,22 +338,29 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
               // MENAMPILKAN DAFTAR OBAT YANG SUDAH DIPILIH
               if (_addedMedicines.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                GlassCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Column(
                     children: _addedMedicines.asMap().entries.map((entry) {
-                      int idx = entry.key;
-                      PrescribedMedicine med = entry.value;
+                      final idx = entry.key;
+                      final med = entry.value;
                       return ListTile(
                         dense: true,
-                        title: Text(med.name),
-                        subtitle: Text('Jumlah: ${med.qty}'),
+                        title: Text(
+                          med.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Jumlah: ${med.qty}',
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
                         trailing: IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
+                          icon: const Icon(Icons.delete_outline, color: Colors.red),
                           onPressed: () =>
                               setState(() => _addedMedicines.removeAt(idx)),
                         ),
@@ -350,70 +405,6 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
       ),
       validator: (value) =>
           value == null || value.isEmpty ? '$label wajib diisi' : null,
-    );
-  }
-
-  void _showMedicinePicker(List<InventoryModel> medicines) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
-            left: 16,
-            right: 16,
-            top: 16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Pilih Obat',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 16),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: medicines.length,
-                  separatorBuilder: (_, __) => const Divider(height: 0),
-                  itemBuilder: (context, index) {
-                    final med = medicines[index];
-                    return ListTile(
-                      title: Text(med.name),
-                      subtitle: Text('Stok: ${med.stock}'),
-                      trailing: Text(
-                        'Rp ${med.sellingPrice.toStringAsFixed(0)}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      onTap: () {
-                        setState(() {
-                          _selectedMedicine = med;
-                        });
-                        Navigator.pop(context);
-                      },
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        );
-      },
     );
   }
 }

@@ -2,30 +2,39 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
+import '../../models/app_menu.dart';
 import '../../models/user_model.dart';
 import '../auth/auth_provider.dart';
 import '../inventory/inventory_list_screen.dart';
 import '../inventory/inventory_provider.dart';
+import '../management/menu_permission_provider.dart';
+import '../management/management_hub_screen.dart';
 import '../patients/patient_hub_screen.dart';
 import '../patients/pet_provider.dart';
 import '../pos/pos_hub_screen.dart';
+import '../management/user_management_provider.dart';
 import '../reminders/reminder_provider.dart';
+import 'dashboard_provider.dart';
 import 'dashboard_screen.dart';
 
 class _NavItem {
+  final AppMenuId menuId;
   final Widget screen;
   final NavigationDestination destination;
-  final bool Function(UserRole role) canAccess;
 
   const _NavItem({
+    required this.menuId,
     required this.screen,
     required this.destination,
-    required this.canAccess,
   });
 }
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
+
+  static _MainNavigationScreenState? of(BuildContext context) {
+    return context.findAncestorStateOfType<_MainNavigationScreenState>();
+  }
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
@@ -34,8 +43,9 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 0;
 
-  static const _allNavItems = [
+  static const _standardNavItems = [
     _NavItem(
+      menuId: AppMenuId.dashboard,
       screen: DashboardScreen(),
       destination: NavigationDestination(
         icon: Icon(Icons.dashboard_outlined),
@@ -43,9 +53,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         label: 'Dashboard',
         tooltip: 'Dashboard',
       ),
-      canAccess: _alwaysAllowed,
     ),
     _NavItem(
+      menuId: AppMenuId.pasien,
       screen: PatientHubScreen(),
       destination: NavigationDestination(
         icon: Icon(Icons.pets_outlined),
@@ -53,9 +63,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         label: 'Pasien',
         tooltip: 'Pasien & Pengingat',
       ),
-      canAccess: _dokterOnly,
     ),
     _NavItem(
+      menuId: AppMenuId.gudang,
       screen: InventoryListScreen(),
       destination: NavigationDestination(
         icon: Icon(Icons.inventory_2_outlined),
@@ -63,9 +73,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         label: 'Gudang',
         tooltip: 'Inventori',
       ),
-      canAccess: _alwaysAllowed,
     ),
     _NavItem(
+      menuId: AppMenuId.kasir,
       screen: PosHubScreen(),
       destination: NavigationDestination(
         icon: Icon(Icons.point_of_sale_outlined),
@@ -73,15 +83,63 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         label: 'Kasir',
         tooltip: 'Kasir & Riwayat',
       ),
-      canAccess: _alwaysAllowed,
     ),
   ];
 
-  static bool _alwaysAllowed(UserRole role) => true;
-  static bool _dokterOnly(UserRole role) => role == UserRole.dokter;
+  static const _manajemenNavItem = _NavItem(
+    menuId: AppMenuId.dashboard,
+    screen: ManagementHubScreen(),
+    destination: NavigationDestination(
+      icon: Icon(Icons.admin_panel_settings_outlined),
+      selectedIcon: Icon(Icons.admin_panel_settings),
+      label: 'Manajemen',
+      tooltip: 'Hak Akses Menu',
+    ),
+  );
 
-  List<_NavItem> _visibleNavItems(UserRole role) {
-    return _allNavItems.where((item) => item.canAccess(role)).toList();
+  List<_NavItem> _visibleNavItems(
+    UserRole role,
+    MenuPermissionProvider permissions,
+  ) {
+    final items = _standardNavItems
+        .where((item) {
+          if (item.menuId == AppMenuId.pasien) {
+            return permissions.canAccessPasienHub(role);
+          }
+          return permissions.canAccess(role, item.menuId);
+        })
+        .toList();
+    if (role == UserRole.manajemen) {
+      items.add(_manajemenNavItem);
+    }
+    return items;
+  }
+
+  void goToTab(String label) {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final permissions =
+        Provider.of<MenuPermissionProvider>(context, listen: false);
+    final role = auth.role;
+    if (role == null) return;
+    final navItems = _visibleNavItems(role, permissions);
+    final index = navItems.indexWhere((item) => item.destination.label == label);
+    if (index >= 0) {
+      setState(() => _selectedIndex = index);
+    }
+  }
+
+  void goToPosPiutangTab() {
+    goToTab('Kasir');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      PosHubScreen.switchToTab(2);
+    });
+  }
+
+  void goToPatientHubTab(int tabIndex) {
+    goToTab('Pasien');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      PatientHubScreen.switchToTab(tabIndex);
+    });
   }
 
   @override
@@ -92,13 +150,46 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   void _loadData() {
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    Provider.of<InventoryProvider>(context, listen: false).fetchItems();
+    final permissions =
+        Provider.of<MenuPermissionProvider>(context, listen: false);
+    final role = auth.role;
+    if (role == null) return;
 
-    if (auth.role == UserRole.dokter) {
+    permissions.fetchPermissions(seedAsRole: role);
+    Provider.of<ReminderProvider>(context, listen: false)
+        .loadNotificationHistory();
+
+    if (permissions.canAccess(role, AppMenuId.gudang)) {
+      Provider.of<InventoryProvider>(context, listen: false).fetchItems();
+    }
+
+    if (permissions.canAccess(role, AppMenuId.kasir) ||
+        permissions.canAccess(role, AppMenuId.dashboard)) {
+      Provider.of<DashboardProvider>(context, listen: false).fetchTransactions();
+    }
+
+    if (role == UserRole.manajemen) {
+      Provider.of<UserManagementProvider>(context, listen: false).fetchUsers();
+    }
+
+    if (permissions.canRegisterPatients(role) ||
+        permissions.canManageMedicalRecords(role) ||
+        permissions.canManageReminders(role)) {
       Provider.of<PetProvider>(context, listen: false).fetchData();
-      Provider.of<ReminderProvider>(context, listen: false).fetchReminders();
+      if (permissions.canManageMedicalRecords(role)) {
+        Provider.of<PetProvider>(context, listen: false).fetchTodaysCases();
+      }
+      if (permissions.canManageReminders(role)) {
+        Provider.of<ReminderProvider>(context, listen: false).fetchReminders();
+      }
     }
   }
+
+  IconData _roleIcon(UserRole role) => switch (role) {
+        UserRole.dokter => Icons.medical_services_outlined,
+        UserRole.manajemen => Icons.admin_panel_settings_outlined,
+        UserRole.admin => Icons.storefront_outlined,
+      };
 
   Future<void> _logout() async {
     final confirmed = await showDialog<bool>(
@@ -127,8 +218,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
+    final permissions = Provider.of<MenuPermissionProvider>(context);
     final user = auth.currentUser!;
-    final navItems = _visibleNavItems(user.role);
+    final navItems = _visibleNavItems(user.role, permissions);
 
     if (_selectedIndex >= navItems.length) {
       _selectedIndex = 0;
@@ -156,9 +248,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          user.isDokter
-                              ? Icons.medical_services_outlined
-                              : Icons.storefront_outlined,
+                          _roleIcon(user.role),
                           size: 16,
                           color: AppTheme.primaryColor,
                         ),
@@ -183,7 +273,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               ),
             ),
           ),
-          Expanded(child: navItems[_selectedIndex].screen),
+          Expanded(
+            child: IndexedStack(
+              index: _selectedIndex,
+              children: navItems.map((item) => item.screen).toList(),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -198,3 +293,4 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 }
+

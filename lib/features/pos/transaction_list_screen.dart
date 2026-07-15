@@ -6,10 +6,12 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../core/glass_widgets.dart';
+import '../../core/search_debounce.dart';
 import '../../core/theme.dart';
 import '../../core/formatters.dart';
 import '../../models/transaction_model.dart';
 import 'pos_provider.dart';
+import 'payment_utils.dart';
 
 class TransactionListScreen extends StatefulWidget {
   final bool embedInHub;
@@ -22,11 +24,13 @@ class TransactionListScreen extends StatefulWidget {
 
 class _TransactionListScreenState extends State<TransactionListScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final _searchDebouncer = SearchDebouncer();
 
   String _searchQuery = '';
 
   @override
   void dispose() {
+    _searchDebouncer.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -95,9 +99,14 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                 style: const pw.TextStyle(fontSize: 8),
               ),
               pw.Text(
-                'Metode Bayar: ${tx.paymentMethod ?? '-'}',
+                'Status: ${tx.isRefunded ? 'Refund' : tx.paymentStatus.label}',
                 style: const pw.TextStyle(fontSize: 8),
               ),
+              if (tx.hasOutstanding)
+                pw.Text(
+                  'Sisa: ${formatRupiah(tx.balanceDue)}',
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
               pw.Text(
                 'ID: ${tx.id ?? "-"}',
                 style: const pw.TextStyle(fontSize: 8),
@@ -144,6 +153,20 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                   ),
                 ],
               ),
+              if (tx.amountPaid > 0 && tx.hasOutstanding)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'Dibayar:',
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                    pw.Text(
+                      formatRupiah(tx.amountPaid),
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                  ],
+                ),
               pw.Divider(borderStyle: pw.BorderStyle.dashed),
               pw.Center(
                 child: pw.Text(
@@ -228,27 +251,27 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
   }
 
   Widget _buildStatusBadge(TransactionModel tx) {
-    final isRefunded = tx.isRefunded;
-    final hasMedicalRecord = tx.relatedMedicalRecordId != null;
-
-    String label;
-    Color color;
-    Color backgroundColor;
-
-    if (isRefunded) {
-      label = 'REFUND';
-      color = Colors.redAccent;
-      backgroundColor = Colors.red.shade200.withOpacity(0.24);
-    } else if (hasMedicalRecord) {
-      label = 'KLINIK';
-      color = AppTheme.primaryColor;
-      backgroundColor = AppTheme.accentColor.withOpacity(0.18);
-    } else {
-      label = 'PETSHOP';
-      color = AppTheme.primaryColor;
-      backgroundColor = AppTheme.accentColor.withOpacity(0.18);
+    if (tx.isRefunded) {
+      return _badge('REFUND', Colors.redAccent, Colors.red.shade200.withValues(alpha: 0.24));
     }
 
+    if (tx.hasOutstanding) {
+      final color = PaymentUtils.statusColor(tx.paymentStatus);
+      return _badge(
+        tx.paymentStatus.label.toUpperCase(),
+        color,
+        color.withValues(alpha: 0.18),
+      );
+    }
+
+    final hasMedicalRecord = tx.relatedMedicalRecordId != null;
+    if (hasMedicalRecord) {
+      return _badge('KLINIK', AppTheme.primaryColor, AppTheme.accentColor.withValues(alpha: 0.18));
+    }
+    return _badge('PETSHOP', AppTheme.primaryColor, AppTheme.accentColor.withValues(alpha: 0.18));
+  }
+
+  Widget _badge(String label, Color color, Color backgroundColor) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -262,6 +285,35 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
           fontSize: 10,
           fontWeight: FontWeight.bold,
         ),
+      ),
+    );
+  }
+
+  Future<void> _payRemaining(
+    BuildContext context,
+    PosProvider posProvider,
+    TransactionModel tx,
+  ) async {
+    final result = await PaymentUtils.showInstallmentPaymentDialog(
+      context,
+      transaction: tx,
+    );
+    if (result == null || !context.mounted) return;
+
+    final success = await posProvider.recordPayment(
+      transaction: tx,
+      amount: result.amount,
+      paymentMethod: result.paymentMethod,
+      note: result.note,
+    );
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success ? 'Pembayaran berhasil dicatat' : 'Gagal mencatat pembayaran',
+        ),
+        backgroundColor: success ? Colors.green : Colors.red,
       ),
     );
   }
@@ -309,9 +361,23 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
             _buildStatusBadge(tx),
           ],
         ),
-        subtitle: Text(
-          _formatDateTime(tx.date),
-          style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _formatDateTime(tx.date),
+              style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+            ),
+            if (tx.hasOutstanding)
+              Text(
+                'Dibayar ${formatRupiah(tx.amountPaid)} · Sisa ${formatRupiah(tx.balanceDue)}',
+                style: TextStyle(
+                  color: PaymentUtils.statusColor(tx.paymentStatus),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
         ),
         children: [
           Container(
@@ -365,6 +431,53 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                 }),
                 const Divider(height: 16),
                 if (!isRefunded) ...[
+                  if (tx.hasOutstanding) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () =>
+                            _payRemaining(context, posProvider, tx),
+                        icon: const Icon(Icons.payments_outlined, size: 18),
+                        label: Text(
+                          'Bayar Sisa ${formatRupiah(tx.balanceDue)}',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (tx.payments.isNotEmpty) ...[
+                    const Text(
+                      'Riwayat Pembayaran:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ...tx.payments.map(
+                      (payment) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '${payment.method} · ${_formatDateTime(payment.date)}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            Text(
+                              formatRupiah(payment.amount),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 16),
+                  ],
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
@@ -506,8 +619,10 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                   child: TextField(
                     controller: _searchController,
                     onChanged: (value) {
-                      setState(() {
-                        _searchQuery = value.trim();
+                      _searchDebouncer.run(() {
+                        if (mounted) {
+                          setState(() => _searchQuery = value.trim());
+                        }
                       });
                     },
                     decoration: InputDecoration(
@@ -538,6 +653,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                     stream: FirebaseFirestore.instance
                         .collection('transactions')
                         .orderBy('date', descending: true)
+                        .limit(200)
                         .snapshots(),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
@@ -554,9 +670,8 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                       }
 
                       if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                        return Expanded(
-                          child: Center(
-                            child: GlassCard(
+                        return Center(
+                          child: GlassCard(
                               margin: const EdgeInsets.symmetric(
                                 horizontal: 24,
                               ),
@@ -580,19 +695,27 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                                 ],
                               ),
                             ),
-                          ),
                         );
                       }
 
                       final docs = snapshot.data!.docs.where((doc) {
-                        final tx = TransactionModel.fromMap(doc.data(), doc.id);
-                        return _matchesSearch(tx, _searchQuery);
+                        try {
+                          final tx = TransactionModel.fromMap(
+                            doc.data(),
+                            doc.id,
+                          );
+                          return _matchesSearch(tx, _searchQuery);
+                        } catch (e) {
+                          debugPrint(
+                            'Lewati transaksi tidak valid ${doc.id}: $e',
+                          );
+                          return false;
+                        }
                       }).toList();
 
                       if (docs.isEmpty) {
-                        return Expanded(
-                          child: Center(
-                            child: GlassCard(
+                        return Center(
+                          child: GlassCard(
                               margin: const EdgeInsets.symmetric(
                                 horizontal: 24,
                               ),
@@ -625,7 +748,6 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                                 ],
                               ),
                             ),
-                          ),
                         );
                       }
 
@@ -634,16 +756,22 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                         itemCount: docs.length,
                         itemBuilder: (context, index) {
                           final doc = docs[index];
-                          final tx = TransactionModel.fromMap(
-                            doc.data(),
-                            doc.id,
-                          );
-
-                          return _buildTransactionCard(
-                            context,
-                            tx,
-                            posProvider,
-                          );
+                          try {
+                            final tx = TransactionModel.fromMap(
+                              doc.data(),
+                              doc.id,
+                            );
+                            return _buildTransactionCard(
+                              context,
+                              tx,
+                              posProvider,
+                            );
+                          } catch (e) {
+                            debugPrint(
+                              'Gagal render transaksi ${doc.id}: $e',
+                            );
+                            return const SizedBox.shrink();
+                          }
                         },
                       );
                     },

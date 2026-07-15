@@ -3,14 +3,16 @@ import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/glass_widgets.dart';
+import '../../core/search_debounce.dart';
 import '../../core/theme.dart';
 import '../../core/formatters.dart';
-import 'pos_provider.dart';
-import '../inventory/inventory_provider.dart';
-import '../auth/auth_provider.dart';
-import '../../models/user_model.dart';
+import '../../core/permission_helper.dart';
 import '../../models/medical_record_model.dart';
 import '../../models/inventory_model.dart';
+import '../inventory/inventory_provider.dart';
+import 'billing_lookup.dart';
+import 'payment_utils.dart';
+import 'pos_provider.dart';
 
 class PosScreen extends StatefulWidget {
   final bool embedInHub;
@@ -23,23 +25,23 @@ class PosScreen extends StatefulWidget {
 
 class _PosScreenState extends State<PosScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final _searchDebouncer = SearchDebouncer();
 
   String _searchQuery = '';
   int _selectedTabIndex = 0;
-  String _selectedPaymentType = 'Tunai';
-  final List<String> _paymentTypes = ['Tunai', 'QR', 'Transfer'];
 
-  @override
-  void initState() {
-    super.initState();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<InventoryProvider>(context, listen: false).fetchItems();
-    });
-  }
+  static const _categories = [
+    null,
+    'Obat',
+    'Makanan',
+    'Aksesoris',
+    'Jasa',
+    'Lainnya',
+  ];
 
   @override
   void dispose() {
+    _searchDebouncer.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -54,6 +56,56 @@ class _PosScreenState extends State<PosScreen> {
           item.category.toLowerCase().contains(query) ||
           item.unit.toLowerCase().contains(query);
     }).toList();
+  }
+
+  List<InventoryModel> _itemsForActiveTab(List<InventoryModel> inventoryItems) {
+    final category = _categories[_selectedTabIndex];
+    final source = category == null
+        ? inventoryItems
+        : inventoryItems.where((i) => i.category == category).toList();
+    return _filteredItems(source);
+  }
+
+  Future<({
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> records,
+    Map<String, Map<String, String>> patientLabels,
+  })> _loadUnpaidMedicalBills() async {
+    final snapshots = await Future.wait([
+      FirebaseFirestore.instance
+          .collection('medical_records')
+          .where('isPaid', isEqualTo: false)
+          .where('isVoid', isEqualTo: false)
+          .get(),
+      FirebaseFirestore.instance
+          .collection('transactions')
+          .where('isRefunded', isEqualTo: false)
+          .get(),
+    ]);
+
+    final medicalSnapshot = snapshots[0];
+    final transactionSnapshot = snapshots[1];
+
+    final billedRecordIds = <String>{
+      for (final doc in transactionSnapshot.docs)
+        if (doc.data()['relatedMedicalRecordId'] != null)
+          doc.data()['relatedMedicalRecordId'] as String,
+    };
+
+    final records = medicalSnapshot.docs.where((doc) {
+      final data = doc.data();
+      if (billedRecordIds.contains(doc.id)) return false;
+      final linkedId = data['linkedTransactionId'];
+      return linkedId == null || (linkedId is String && linkedId.isEmpty);
+    }).toList();
+
+    final petIds = records
+        .map((doc) => doc.data()['petId'] as String? ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    final patientLabels = await BillingLookup.patientLabelsFor(petIds);
+
+    return (records: records, patientLabels: patientLabels);
   }
 
   void _showUnpaidMedicalRecords(
@@ -71,34 +123,38 @@ class _PosScreenState extends State<PosScreen> {
           content: SizedBox(
             width: double.maxFinite,
             height: 300,
-            child: FutureBuilder<QuerySnapshot>(
-              future: FirebaseFirestore.instance
-                  .collection('medical_records')
-                  .where('isPaid', isEqualTo: false)
-                  .where('isVoid', isEqualTo: false)
-                  .get(),
+            child: FutureBuilder<
+                ({
+                  List<QueryDocumentSnapshot<Map<String, dynamic>>> records,
+                  Map<String, Map<String, String>> patientLabels,
+                })>(
+              future: _loadUnpaidMedicalBills(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
 
-                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                if (!snapshot.hasData || snapshot.data!.records.isEmpty) {
                   return const Center(
                     child: Text('Tidak ada tagihan tertunda.'),
                   );
                 }
 
-                final records = snapshot.data!.docs;
+                final records = snapshot.data!.records;
+                final patientLabels = snapshot.data!.patientLabels;
 
                 return ListView.builder(
                   itemCount: records.length,
                   itemBuilder: (context, index) {
-                    final data = records[index].data() as Map<String, dynamic>;
+                    final data = records[index].data();
 
                     final record = MedicalRecordModel.fromMap(
                       data,
                       records[index].id,
                     );
+
+                    final info = patientLabels[record.petId] ??
+                        const {'petName': '-', 'ownerName': '-'};
 
                     return Card(
                       child: ListTile(
@@ -109,43 +165,29 @@ class _PosScreenState extends State<PosScreen> {
                         title: Text(
                           'Periksa Tgl: ${record.checkupDate.day}/${record.checkupDate.month}/${record.checkupDate.year}',
                         ),
-                        subtitle: FutureBuilder<Map<String, String>>(
-                          future: _fetchPatientOwner(record.petId),
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Text('Memuat data pasien...');
-                            }
-
-                            final info =
-                                snapshot.data ??
-                                {'petName': 'Unknown', 'ownerName': 'Unknown'};
-
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Pasien: ${info['petName']}'),
-                                Text('Pemilik: ${info['ownerName']}'),
-                                const SizedBox(height: 4),
-                                Text('Keluhan: ${record.anamnesis}'),
-                                if (record.prescribedMedicines.isEmpty)
-                                  const Text(
-                                    'Tanpa resep obat (konsultasi)',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.orange,
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Pasien: ${info['petName']}'),
+                            Text('Pemilik: ${info['ownerName']}'),
+                            const SizedBox(height: 4),
+                            Text('Keluhan: ${record.anamnesis}'),
+                            if (record.prescribedMedicines.isEmpty)
+                              const Text(
+                                'Tanpa resep obat (konsultasi)',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.orange,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                          ],
                         ),
                         trailing: ElevatedButton(
                           onPressed: () {
                             final hasItems = posProvider.addMedicalRecordToCart(
                               record,
-                              invProvider.items.cast<InventoryModel>(),
+                              invProvider.items,
                             );
 
                             Navigator.pop(dialogContext);
@@ -192,45 +234,6 @@ class _PosScreenState extends State<PosScreen> {
     );
   }
 
-  Future<Map<String, String>> _fetchPatientOwner(String petId) async {
-    if (petId.isEmpty) {
-      return {'petName': 'Unknown', 'ownerName': 'Unknown'};
-    }
-
-    try {
-      final petDoc = await FirebaseFirestore.instance
-          .collection('pets')
-          .doc(petId)
-          .get();
-
-      if (!petDoc.exists) {
-        return {'petName': 'Unknown', 'ownerName': 'Unknown'};
-      }
-
-      final petData = petDoc.data() as Map<String, dynamic>;
-
-      final petName = petData['petName'] ?? 'Unknown';
-      final ownerId = petData['ownerId'] as String?;
-
-      if (ownerId == null || ownerId.isEmpty) {
-        return {'petName': petName, 'ownerName': 'Unknown'};
-      }
-
-      final ownerDoc = await FirebaseFirestore.instance
-          .collection('owners')
-          .doc(ownerId)
-          .get();
-
-      final ownerName = ownerDoc.exists
-          ? ((ownerDoc.data() as Map<String, dynamic>)['name'] ?? 'Unknown')
-          : 'Unknown';
-
-      return {'petName': petName, 'ownerName': ownerName};
-    } catch (e) {
-      return {'petName': 'Error', 'ownerName': 'Error'};
-    }
-  }
-
   void _showCartDialog(
     BuildContext context,
     PosProvider posProvider,
@@ -243,7 +246,9 @@ class _PosScreenState extends State<PosScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (bottomSheetContext) {
-        return Padding(
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(bottomSheetContext).viewInsets.bottom,
             top: 20,
@@ -348,99 +353,6 @@ class _PosScreenState extends State<PosScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: Colors.white.withOpacity(0.14),
-                        width: 1,
-                      ),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButtonFormField<String>(
-                        value: _selectedPaymentType,
-                        isExpanded: true,
-                        dropdownColor: const Color(0xFF2B2433),
-                        borderRadius: BorderRadius.circular(16),
-                        icon: const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          color: Colors.white70,
-                        ),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Metode Pembayaran',
-                          labelStyle: TextStyle(
-                            color: Colors.white60,
-                            fontSize: 13,
-                          ),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(vertical: 6),
-                        ),
-                        selectedItemBuilder: (context) {
-                          return _paymentTypes.map((type) {
-                            return Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                type,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            );
-                          }).toList();
-                        },
-                        items: _paymentTypes.map((type) {
-                          return DropdownMenuItem<String>(
-                            value: type,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  type == 'Tunai'
-                                      ? Icons.payments_rounded
-                                      : type == 'QR'
-                                      ? Icons.qr_code_rounded
-                                      : Icons.account_balance_rounded,
-                                  color: AppTheme.primaryColor,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  type,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() {
-                              _selectedPaymentType = value;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -452,6 +364,15 @@ class _PosScreenState extends State<PosScreen> {
                       onPressed: posProvider.cart.isEmpty
                           ? null
                           : () async {
+                              final total = posProvider.totalAmount;
+                              final payment = await PaymentUtils
+                                  .showCheckoutPaymentDialog(
+                                bottomSheetContext,
+                                totalAmount: total,
+                              );
+                              if (payment == null) return;
+                              if (!bottomSheetContext.mounted) return;
+
                               showDialog(
                                 context: bottomSheetContext,
                                 barrierDismissible: false,
@@ -463,7 +384,9 @@ class _PosScreenState extends State<PosScreen> {
                               );
 
                               final success = await posProvider.checkout(
-                                _selectedPaymentType,
+                                paymentMethod: payment.paymentMethod,
+                                paidAmount: payment.paidAmount,
+                                customerNote: payment.customerNote,
                               );
 
                               if (success) {
@@ -475,12 +398,17 @@ class _PosScreenState extends State<PosScreen> {
                               Navigator.pop(bottomSheetContext);
                               Navigator.pop(bottomSheetContext);
 
+                              if (!context.mounted) return;
+
                               if (success) {
+                                final msg = payment.paidAmount >= total - 0.009
+                                    ? 'Pembayaran lunas! Stok barang diperbarui.'
+                                    : payment.paidAmount > 0
+                                        ? 'Cicilan tercatat. Sisa tagihan ada di tab Piutang.'
+                                        : 'Hutang tercatat. Tagihan ada di tab Piutang.';
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Pembayaran Berhasil! Stok barang diperbarui.',
-                                    ),
+                                  SnackBar(
+                                    content: Text(msg),
                                     backgroundColor: Colors.green,
                                   ),
                                 );
@@ -507,6 +435,8 @@ class _PosScreenState extends State<PosScreen> {
               ),
             ),
           ),
+            );
+          },
         );
       },
     );
@@ -677,32 +607,10 @@ class _PosScreenState extends State<PosScreen> {
   Widget build(BuildContext context) {
     final invProvider = Provider.of<InventoryProvider>(context);
     final posProvider = Provider.of<PosProvider>(context);
-    final auth = Provider.of<AuthProvider>(context);
-    final isDokter = auth.role == UserRole.dokter;
+    final canUseKasirFeatures = context.canUseKasirFeatures;
 
-    final inventoryItems = invProvider.items.cast<InventoryModel>();
-
-    final allItems = _filteredItems(inventoryItems);
-
-    final medicines = _filteredItems(
-      inventoryItems.where((i) => i.category == 'Obat').toList(),
-    );
-
-    final foods = _filteredItems(
-      inventoryItems.where((i) => i.category == 'Makanan').toList(),
-    );
-
-    final accessories = _filteredItems(
-      inventoryItems.where((i) => i.category == 'Aksesoris').toList(),
-    );
-
-    final services = _filteredItems(
-      inventoryItems.where((i) => i.category == 'Jasa').toList(),
-    );
-
-    final others = _filteredItems(
-      inventoryItems.where((i) => i.category == 'Lainnya').toList(),
-    );
+    final inventoryItems = invProvider.items;
+    final activeItems = _itemsForActiveTab(inventoryItems);
 
     final body = Stack(
         children: [
@@ -744,59 +652,7 @@ class _PosScreenState extends State<PosScreen> {
                                   ],
                                 ),
                               ),
-                              if (isDokter) ...[
-                              const SizedBox(width: 12),
-                              SizedBox(
-                                height: 50,
-                                child: ElevatedButton.icon(
-                                  onPressed: () {
-                                    _showUnpaidMedicalRecords(
-                                      context,
-                                      posProvider,
-                                      invProvider,
-                                    );
-                                  },
-                                  icon: const Icon(Icons.receipt_long, size: 18),
-                                  label: const Text('Tarik Tagihan'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.primaryColor,
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              ],
                             ],
-                          ),
-                        ),
-                      if (widget.embedInHub && isDokter)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: SizedBox(
-                              height: 44,
-                              child: ElevatedButton.icon(
-                                onPressed: () {
-                                  _showUnpaidMedicalRecords(
-                                    context,
-                                    posProvider,
-                                    invProvider,
-                                  );
-                                },
-                                icon: const Icon(Icons.receipt_long, size: 18),
-                                label: const Text('Tarik Tagihan'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.primaryColor,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                       Padding(
@@ -829,8 +685,10 @@ class _PosScreenState extends State<PosScreen> {
                         child: TextField(
                           controller: _searchController,
                           onChanged: (value) {
-                            setState(() {
-                              _searchQuery = value;
+                            _searchDebouncer.run(() {
+                              if (mounted) {
+                                setState(() => _searchQuery = value);
+                              }
                             });
                           },
                           decoration: InputDecoration(
@@ -859,17 +717,7 @@ class _PosScreenState extends State<PosScreen> {
                         ),
                       ),
                       Expanded(
-                        child: IndexedStack(
-                          index: _selectedTabIndex,
-                          children: [
-                            _buildItemList(allItems, posProvider),
-                            _buildItemList(medicines, posProvider),
-                            _buildItemList(foods, posProvider),
-                            _buildItemList(accessories, posProvider),
-                            _buildItemList(services, posProvider),
-                            _buildItemList(others, posProvider),
-                          ],
-                        ),
+                        child: _buildItemList(activeItems, posProvider),
                       ),
                     ],
                   ),
@@ -909,6 +757,23 @@ class _PosScreenState extends State<PosScreen> {
                   ],
                 ),
               ),
+              if (canUseKasirFeatures) ...[
+                IconButton(
+                  tooltip: 'Tarik Tagihan',
+                  onPressed: () => _showUnpaidMedicalRecords(
+                    context,
+                    posProvider,
+                    invProvider,
+                  ),
+                  style: IconButton.styleFrom(
+                    backgroundColor:
+                        AppTheme.primaryColor.withValues(alpha: 0.15),
+                    foregroundColor: AppTheme.primaryColor,
+                  ),
+                  icon: const Icon(Icons.receipt_long),
+                ),
+                const SizedBox(width: 4),
+              ],
               ElevatedButton.icon(
                 onPressed: () {
                   _showCartDialog(context, posProvider, invProvider);

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 /// Format ID: `{prefix}{YY}{MM}{seq}` — contoh: `inv26061`
 /// seq reset setiap bulan per koleksi.
@@ -31,28 +32,43 @@ class DocumentIdService {
     final counterDocId = '$prefix$yy$mm';
     final counterRef = _firestore.collection('id_counters').doc(counterDocId);
 
-    return _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(counterRef);
-      final lastSeq = snapshot.exists
-          ? (snapshot.data()?['seq'] as num?)?.toInt() ?? 0
-          : 0;
-      final nextSeq = lastSeq + 1;
+    try {
+      return await _firestore.runTransaction((transaction) async {
+        final snapshot = await transaction.get(counterRef);
+        final lastSeq = snapshot.exists
+            ? (snapshot.data()?['seq'] as num?)?.toInt() ?? 0
+            : 0;
+        final nextSeq = lastSeq + 1;
 
-      transaction.set(
-        counterRef,
-        {
-          'seq': nextSeq,
-          'prefix': prefix,
-          'collection': collection,
-          'year': now.year,
-          'month': now.month,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
+        transaction.set(
+          counterRef,
+          {
+            'seq': nextSeq,
+            'prefix': prefix,
+            'collection': collection,
+            'year': now.year,
+            'month': now.month,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
 
-      return '$counterDocId$nextSeq';
-    });
+        return '$counterDocId$nextSeq';
+      });
+    } catch (e) {
+      debugPrint('DocumentIdService counter gagal ($collection): $e');
+      return _fallbackId(prefix, now);
+    }
+  }
+
+  /// ID cadangan jika transaksi counter diblokir rules Firestore.
+  String _fallbackId(String prefix, DateTime now) {
+    final yy = (now.year % 100).toString().padLeft(2, '0');
+    final mm = now.month.toString().padLeft(2, '0');
+    final suffix = (now.microsecondsSinceEpoch % 100000)
+        .toString()
+        .padLeft(5, '0');
+    return '$prefix$yy$mm$suffix';
   }
 
   static String prefixFor(String collection) {

@@ -3,12 +3,13 @@ class InventoryModel {
   static const String idPrefix = 'inv';
 
   String? id;
-  String name;           // Nama barang / obat (internal, untuk staff)
-  String alias;          // Nama tampilan di nota (disembunyikan dari pasien)
-  String category;       // Kategori: 'Obat', 'Makanan', 'Aksesoris', dll
-  String unit;           // Satuan: 'Botol', 'Strip', 'Tablet', 'Kg', 'Pcs'
-  int stock;             // Sisa stok saat ini
-  double sellingPrice;   // Harga jual ke pelanggan/pasien
+  String name;
+  String alias;
+  String category;
+  String unit;
+  int stock;
+  double purchasePrice;
+  double sellingPrice;
 
   InventoryModel({
     this.id,
@@ -17,13 +18,17 @@ class InventoryModel {
     required this.category,
     required this.unit,
     required this.stock,
+    this.purchasePrice = 0,
     required this.sellingPrice,
   });
 
-  /// Nama yang dicetak di nota; fallback ke nama asli jika alias kosong.
   String get receiptName => alias.trim().isNotEmpty ? alias.trim() : name;
 
-  // Mengubah data dari Firebase (Map) menjadi Objek InventoryModel
+  double get marginAmount => sellingPrice - purchasePrice;
+
+  double get marginPercent =>
+      purchasePrice > 0 ? (marginAmount / purchasePrice) * 100 : 0;
+
   factory InventoryModel.fromMap(Map<String, dynamic> data, String documentId) {
     return InventoryModel(
       id: documentId,
@@ -31,12 +36,12 @@ class InventoryModel {
       alias: data['alias'] ?? '',
       category: data['category'] ?? 'Lainnya',
       unit: data['unit'] ?? 'Pcs',
-      stock: data['stock'] ?? 0,
+      stock: (data['stock'] ?? 0).toInt(),
+      purchasePrice: (data['purchasePrice'] ?? 0).toDouble(),
       sellingPrice: (data['sellingPrice'] ?? 0).toDouble(),
     );
   }
 
-  // Mengubah Objek InventoryModel menjadi Map untuk dikirim ke Firebase
   Map<String, dynamic> toMap() {
     return {
       'name': name,
@@ -44,6 +49,7 @@ class InventoryModel {
       'category': category,
       'unit': unit,
       'stock': stock,
+      'purchasePrice': purchasePrice,
       'sellingPrice': sellingPrice,
     };
   }

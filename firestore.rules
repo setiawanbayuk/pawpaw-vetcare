@@ -1,0 +1,202 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function userExists() {
+      return isSignedIn() && exists(userPath());
+    }
+
+    function userRole() {
+      return userExists() ? get(userPath()).data.role : '';
+    }
+
+    function isManajemen() {
+      return userExists() && userRole() == 'manajemen';
+    }
+
+    function menuPermissionsPath() {
+      return /databases/$(database)/documents/app_config/menu_permissions;
+    }
+
+    // Fallback jika dokumen belum di-seed (get pada dokumen kosong = deny).
+    function defaultMenuPermissions() {
+      return {
+        'admin': {
+          'dashboard': true,
+          'pasien': true,
+          'pasien_daftar': true,
+          'pasien_rekam_medis': false,
+          'pasien_pengingat': false,
+          'gudang': true,
+          'kasir': true,
+        },
+        'dokter': {
+          'dashboard': true,
+          'pasien': true,
+          'pasien_daftar': true,
+          'pasien_rekam_medis': true,
+          'pasien_pengingat': true,
+          'gudang': true,
+          'kasir': true,
+        },
+        'manajemen': {
+          'dashboard': true,
+          'pasien': true,
+          'pasien_daftar': true,
+          'pasien_rekam_medis': true,
+          'pasien_pengingat': true,
+          'gudang': true,
+          'kasir': true,
+        },
+      };
+    }
+
+    function menuPermissions() {
+      return exists(menuPermissionsPath())
+        ? get(menuPermissionsPath()).data
+        : defaultMenuPermissions();
+    }
+
+    function canMenu(menu) {
+      return isManajemen() || (
+        userExists() &&
+        menuPermissions().keys().hasAll([userRole()]) &&
+        menuPermissions()[userRole()].keys().hasAll([menu]) &&
+        menuPermissions()[userRole()][menu] == true
+      );
+    }
+
+    function rolePerms() {
+      return menuPermissions().keys().hasAll([userRole()])
+        ? menuPermissions()[userRole()]
+        : {};
+    }
+
+    function hasPasienSubKey(key) {
+      return rolePerms().keys().hasAll([key]);
+    }
+
+    function pasienSubEnabled(key, adminDefault) {
+      return isManajemen() || (
+        userExists() && (
+          (hasPasienSubKey(key) && rolePerms()[key] == true) ||
+          (!hasPasienSubKey(key) && (
+            (userRole() == 'admin' && adminDefault) ||
+            (userRole() != 'admin' && canMenu('pasien'))
+          ))
+        )
+      );
+    }
+
+    function canPasienDaftar() {
+      return pasienSubEnabled('pasien_daftar', true);
+    }
+
+    function canPasienRekamMedis() {
+      return pasienSubEnabled('pasien_rekam_medis', false);
+    }
+
+    function canPasienPengingat() {
+      return pasienSubEnabled('pasien_pengingat', false);
+    }
+
+    function hasOnlyKeys(data, allowed) {
+      return data.keys().hasOnly(allowed);
+    }
+
+    function validUserProfile(data) {
+      return hasOnlyKeys(data, ['username', 'displayName', 'role', 'createdAt']) &&
+        data.username is string &&
+        data.displayName is string &&
+        data.role in ['admin', 'dokter', 'manajemen'];
+    }
+
+    // --- Pengguna ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isManajemen());
+      allow list: if isManajemen();
+      allow create: if isSignedIn() && validUserProfile(request.resource.data) && (
+        (isManajemen() && request.auth.uid != userId) ||
+        (request.auth.uid == userId && !exists(userPath()))
+      );
+      allow update: if (
+        isManajemen() &&
+        validUserProfile(request.resource.data) &&
+        request.resource.data.username == resource.data.username
+      ) || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.username == resource.data.username &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+      );
+      allow delete: if isManajemen() && request.auth.uid != userId;
+    }
+
+    // --- Konfigurasi hak akses menu ---
+    match /app_config/menu_permissions {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !exists(menuPermissionsPath());
+      allow update, delete: if isManajemen();
+    }
+
+    // --- Penghitung ID dokumen ---
+    match /id_counters/{counterId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // --- Data klinik: pasien & rekam medis ---
+    match /owners/{docId} {
+      allow read: if canMenu('pasien') || canMenu('kasir');
+      allow write: if canPasienDaftar();
+    }
+
+    match /pets/{docId} {
+      allow read: if canMenu('pasien') || canMenu('kasir');
+      allow write: if canPasienDaftar();
+    }
+
+    match /medical_records/{docId} {
+      allow read: if canMenu('pasien') || canMenu('kasir');
+      allow create, delete: if canPasienRekamMedis();
+      allow update: if canPasienRekamMedis() || (
+        canMenu('kasir') &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['isPaid', 'linkedTransactionId']) &&
+        request.resource.data.isPaid is bool
+      );
+    }
+
+    match /reminders/{docId} {
+      allow read: if canMenu('pasien') || canPasienPengingat();
+      allow write: if canPasienPengingat();
+    }
+
+    // --- Inventori ---
+    match /inventory/{docId} {
+      allow read, update: if canMenu('gudang') || canMenu('kasir');
+      allow create, delete: if canMenu('gudang');
+    }
+
+    // --- Transaksi kasir ---
+    match /transactions/{docId} {
+      allow read: if canMenu('kasir') || canMenu('dashboard');
+      allow write: if canMenu('kasir');
+    }
+
+    // Blokir koleksi lain secara default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+

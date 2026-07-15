@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/glass_widgets.dart';
+import '../../core/search_debounce.dart';
 import '../../core/theme.dart';
 import '../../core/formatters.dart';
+import '../../models/inventory_model.dart';
 import 'inventory_form_screen.dart';
 import 'inventory_provider.dart';
 
@@ -16,24 +18,27 @@ class InventoryListScreen extends StatefulWidget {
 
 class _InventoryListScreenState extends State<InventoryListScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final _searchDebouncer = SearchDebouncer();
   String _searchQuery = '';
   int _selectedTabIndex = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<InventoryProvider>(context, listen: false).fetchItems();
-    });
-  }
+  static const _categories = [
+    null,
+    'Obat',
+    'Makanan',
+    'Aksesoris',
+    'Jasa',
+    'Lainnya',
+  ];
 
   @override
   void dispose() {
+    _searchDebouncer.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
-  List<dynamic> _filterItems(List<dynamic> items) {
+  List<InventoryModel> _filterItems(List<InventoryModel> items) {
     if (_searchQuery.isEmpty) return items;
     final query = _searchQuery.toLowerCase();
     return items.where((item) {
@@ -44,25 +49,18 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     }).toList();
   }
 
+  List<InventoryModel> _itemsForActiveTab(InventoryProvider provider) {
+    final category = _categories[_selectedTabIndex];
+    final source = category == null
+        ? provider.items
+        : provider.items.where((i) => i.category == category).toList();
+    return _filterItems(source);
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<InventoryProvider>(context);
-    final allItems = _filterItems(provider.items);
-    final medicines = _filterItems(
-      provider.items.where((i) => i.category == 'Obat').toList(),
-    );
-    final foods = _filterItems(
-      provider.items.where((i) => i.category == 'Makanan').toList(),
-    );
-    final accessories = _filterItems(
-      provider.items.where((i) => i.category == 'Aksesoris').toList(),
-    );
-    final services = _filterItems(
-      provider.items.where((i) => i.category == 'Jasa').toList(),
-    );
-    final others = _filterItems(
-      provider.items.where((i) => i.category == 'Lainnya').toList(),
-    );
+    final activeItems = _itemsForActiveTab(provider);
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
@@ -133,8 +131,13 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                         ),
                         child: TextField(
                           controller: _searchController,
-                          onChanged: (value) =>
-                              setState(() => _searchQuery = value),
+                          onChanged: (value) {
+                            _searchDebouncer.run(() {
+                              if (mounted) {
+                                setState(() => _searchQuery = value);
+                              }
+                            });
+                          },
                           decoration: InputDecoration(
                             hintText: 'Cari barang, kategori, atau satuan...',
                             hintStyle: const TextStyle(
@@ -162,17 +165,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       ),
                     ),
                     Expanded(
-                      child: IndexedStack(
-                        index: _selectedTabIndex,
-                        children: [
-                          _buildItemTable(allItems, provider),
-                          _buildItemTable(medicines, provider),
-                          _buildItemTable(foods, provider),
-                          _buildItemTable(accessories, provider),
-                          _buildItemTable(services, provider),
-                          _buildItemTable(others, provider),
-                        ],
-                      ),
+                      child: _buildItemTable(activeItems, provider),
                     ),
                   ],
                 ),
@@ -226,7 +219,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     );
   }
 
-  Widget _buildItemTable(List<dynamic> items, InventoryProvider provider) {
+  Widget _buildItemTable(List<InventoryModel> items, InventoryProvider provider) {
     if (items.isEmpty) {
       return Expanded(
         child: Center(
@@ -281,7 +274,23 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${formatRupiah(item.sellingPrice)} / ${item.unit}'),
+                Text(
+                  'Jual: ${formatRupiah(item.sellingPrice)} / ${item.unit}',
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                Text(
+                  item.purchasePrice > 0
+                      ? 'Beli: ${formatRupiah(item.purchasePrice)} • Margin ${item.marginPercent.toStringAsFixed(0)}% (${formatRupiah(item.marginAmount)})'
+                      : 'Beli: belum diisi',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: item.purchasePrice > 0
+                        ? (item.marginAmount >= 0
+                            ? Colors.green.shade600
+                            : Colors.red.shade400)
+                        : Colors.grey.shade600,
+                  ),
+                ),
                 if (item.alias.trim().isNotEmpty)
                   Text(
                     'Nota: ${item.alias}',
